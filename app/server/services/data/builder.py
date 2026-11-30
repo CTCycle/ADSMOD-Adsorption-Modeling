@@ -27,17 +27,17 @@ from server.services.data.sequences import (
 
 
 # Why an experiment can be left out of a training dataset, phrased to follow
-# its count ("2 contain several species").
+# any count ("1 with several species", "2 with several species").
 EXCLUSION_REASONS = {
-    "mixture": "contain several species",
-    "sampled_out": "were left out by the sample size",
-    "no_species_properties": "have an adsorbate without stored properties",
+    "mixture": "with several species",
+    "sampled_out": "left out by the sample size",
+    "no_species_properties": "with an adsorbate without stored properties",
     "out_of_range": (
-        "have too few points within the temperature, pressure and uptake limits"
+        "with too few points within the temperature, pressure and uptake limits"
     ),
-    "no_smiles": "have an adsorbate without a usable SMILES",
+    "no_smiles": "with an adsorbate without a usable SMILES",
     "single_pair": (
-        "are the only experiment of their adsorbate-adsorbent pair "
+        "with an adsorbate-adsorbent pair found in no other experiment "
         "(the train/validation split needs at least two)"
     ),
 }
@@ -66,7 +66,8 @@ class ExclusionTally:
             f"{number} {EXCLUSION_REASONS[reason]}"
             for reason, number in self.counts.items()
         )
-        return f"{count} of {self.total} experiments were excluded: {reasons}."
+        verb = "was" if count == 1 else "were"
+        return f"{count} of {self.total} experiments {verb} excluded: {reasons}."
 
     # -------------------------------------------------------------------------
     def failed(self, error: dict[str, Any]) -> dict[str, Any]:

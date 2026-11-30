@@ -192,6 +192,6 @@ def test_dataset_build_reports_experiments_left_out_by_the_split() -> None:
     assert result["success"] is True
     assert result["total_samples"] == 2
     assert result["exclusions"] == (
-        "2 of 4 experiments were excluded: 2 are the only experiment of their "
-        "adsorbate-adsorbent pair (the train/validation split needs at least two)."
+        "2 of 4 experiments were excluded: 2 with an adsorbate-adsorbent pair "
+        "found in no other experiment (the train/validation split needs at least two)."
     )
