@@ -80,6 +80,53 @@ def normalize_decimal_separators(
 
 
 ###############################################################################
+SINGLE_NUMBER_PATTERN = re.compile(r"[+-]?(?:\d[\d.,]*|[.,]\d+)(?:[eE][+-]?\d+)?")
+
+
+###############################################################################
+def decimal_evidence(value: Any) -> Literal[".", ","] | None:
+    """Return the decimal separator a single text number proves, if any."""
+    if not isinstance(value, str):
+        return None
+    # Text with inner whitespace may be a delimited series; it proves nothing.
+    text = normalize_token(value).strip().replace("'", "")
+    if SINGLE_NUMBER_PATTERN.fullmatch(text) is None:
+        return None
+    mantissa = re.split(r"[eE]", text.lstrip("+-"))[0]
+    if "." in mantissa and "," in mantissa:
+        return "." if mantissa.rfind(".") > mantissa.rfind(",") else ","
+    for mark, other in ((".", ","), (",", ".")):
+        if mark not in mantissa:
+            continue
+        if mantissa.count(mark) > 1:
+            # A repeated mark can only group thousands.
+            return other
+        integer, fraction = mantissa.split(mark)
+        # "0.250", ".5" and "2.6667" cannot be thousands groups; "1.500" can.
+        if not integer.lstrip("0") or len(fraction) != 3:
+            return mark
+        return None
+    return None
+
+
+###############################################################################
+def infer_decimal_separator(values: Iterable[Any]) -> Literal["auto", ".", ","]:
+    """Resolve one decimal separator for a set of values, or keep ``auto``.
+
+    A file uses one convention, so any value that settles the separator settles
+    it for every value; contradictory or absent evidence keeps per-value parsing.
+    """
+    found: set[Literal[".", ","]] = set()
+    for value in values:
+        evidence = decimal_evidence(value)
+        if evidence is not None:
+            found.add(evidence)
+            if len(found) > 1:
+                return "auto"
+    return found.pop() if found else "auto"
+
+
+###############################################################################
 def parse_number(value: Any, decimal_separator: str = "auto") -> float:
     if isinstance(value, bool):
         raise ValueError("Boolean values are not valid measurements.")

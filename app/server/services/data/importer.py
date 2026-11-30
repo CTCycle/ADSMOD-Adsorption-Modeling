@@ -41,6 +41,7 @@ from server.common.units import (
     UnitCatalog,
     UnitConversionError,
     detect_header_unit,
+    infer_decimal_separator,
     parse_number,
 )
 
@@ -52,6 +53,16 @@ UNIT_QUANTITIES = ("pressure", "uptake", "temperature")
 SPECIES_UPTAKE_COLUMN = "__species_uptake__"
 SPECIES_ADSORBATE_COLUMN = "__species_adsorbate__"
 SPECIES_FRACTION_COLUMN = "__species_gas_mole_fraction__"
+NUMERIC_ROLES = frozenset(
+    {
+        "pressure",
+        "uptake",
+        "temperature",
+        "uptake_stddev",
+        "gas_mole_fraction",
+        "saturation_pressure",
+    }
+)
 IMPORT_REMEDIATIONS = {
     "duplicate_measurement": "Choose the average-replicates policy or correct the duplicate rows.",
     "ambiguous_branch": "Map a branch column (adsorption/desorption) or split the cycles into separate experiments.",
@@ -183,6 +194,17 @@ class AdsorptionImportEngine:
             encoding=mapping.encoding,
             worksheet=mapping.worksheet,
         )
+        if mapping.decimal_separator == "auto":
+            mapping = mapping.model_copy(
+                update={
+                    "decimal_separator": infer_decimal_separator(
+                        value
+                        for column in self._numeric_columns(mapping)
+                        if column in frame.columns
+                        for value in frame[column]
+                    )
+                }
+            )
         roles = {
             role: column
             for column, role in mapping.column_roles.items()
@@ -243,6 +265,22 @@ class AdsorptionImportEngine:
             grouped_records, metadata_by_group, mapping, issues, "branch" in roles
         )
         return self._bundle(mapping, payload, experiments, issues)
+
+    # -------------------------------------------------------------------------
+    @staticmethod
+    def _numeric_columns(mapping: ImportMapping) -> set[str]:
+        columns = {
+            column
+            for column, role in mapping.column_roles.items()
+            if role in NUMERIC_ROLES
+        }
+        for pair in mapping.wide_pairs:
+            columns.update((pair.pressure_column, pair.uptake_column))
+        for item in mapping.species_columns:
+            columns.add(item.uptake_column)
+            if item.mole_fraction_column:
+                columns.add(item.mole_fraction_column)
+        return columns
 
     # -------------------------------------------------------------------------
     @staticmethod
@@ -386,6 +424,7 @@ class AdsorptionImportEngine:
                     catalog,
                 )
             except (ValueError, UnitConversionError) as exc:
+                species = row.get(SPECIES_ADSORBATE_COLUMN)
                 issues.append(
                     ImportIssue(
                         code="invalid_row",

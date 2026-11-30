@@ -224,6 +224,26 @@ def _fit(client: TestClient, dataset_id: int) -> dict[str, Any]:
 
 
 ###############################################################################
+def test_three_decimal_values_import_when_the_file_proves_a_decimal_point(
+    client: TestClient,
+) -> None:
+    # Fixed three-decimal formatting: "1.500" alone could be a thousands group,
+    # but "0.364" in the same file settles the separator.
+    csv = MIXTURE_CSV.replace("2.15,0.32", "0.364,0.320").replace(
+        "3.41,0.48", "1.500,0.480"
+    ).replace("4.02,0.71", "2.000,0.710")
+    bundle = _validate(client, csv, MIXTURE_MAPPING)
+
+    assert bundle["status"] == "valid", bundle["issues"]
+    uptakes = sorted(
+        (item["adsorbate"], item["uptake_mol_kg"])
+        for experiment in bundle["experiments"]
+        for item in experiment["observations"]
+    )
+    assert ("CO2", 1.5) in uptakes and ("CO2", 2.0) in uptakes
+
+
+###############################################################################
 def test_single_species_experiment_is_stored_plotted_and_fitted(
     client: TestClient,
 ) -> None:

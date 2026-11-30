@@ -14,6 +14,7 @@ from server.common.units import (
     UnitConversionError,
     UnitRegistry,
     detect_header_unit,
+    infer_decimal_separator,
 )
 
 
@@ -130,3 +131,17 @@ def test_leading_zero_group_is_a_decimal_in_auto_detection() -> None:
     assert parse_number("-0,250") == -0.25
     with pytest.raises(ValueError, match="ambiguous"):
         parse_number("1.100")
+
+
+###############################################################################
+def test_one_deciding_value_resolves_the_decimal_separator_for_a_file() -> None:
+    # "1.500" alone is ambiguous; "0.364" or "2.6667" prove a decimal point.
+    assert infer_decimal_separator(["1.500", "0.364", "2.000"]) == "."
+    assert infer_decimal_separator(["1.500", "2.6667"]) == "."
+    assert infer_decimal_separator(["1,500", "0,25"]) == ","
+    assert infer_decimal_separator(["1.234.567", "2"]) == ","
+    assert infer_decimal_separator(["1,234.5", "1.500"]) == "."
+    # No evidence, contradictory evidence, or delimited series keep per-value parsing.
+    assert infer_decimal_separator(["1.500", "2.000", 3.5, None]) == "auto"
+    assert infer_decimal_separator(["0.5", "0,5"]) == "auto"
+    assert infer_decimal_separator(["1,5 2,5", "CO2_298"]) == "auto"
