@@ -9,6 +9,7 @@ from pandas.api.types import is_string_dtype
 
 from server.common.units import UnitRegistry
 from server.common.utils.encoding import sanitize_dataframe_strings
+from server.services.data.builder import DatasetBuilder, DatasetBuilderConfig
 from server.services.data.conversion import PressureConversion, UptakeConversion
 from server.services.data.sanitizer import AggregateDatasets, DataSanitizer
 
@@ -143,3 +144,54 @@ def test_aggregate_excludes_multi_adsorbate_experiments() -> None:
     aggregated = AggregateDatasets({}).aggregate_adsorption_measurements(frame)
 
     assert aggregated["filename"].tolist() == ["pure"]
+
+
+###############################################################################
+class _UnsavedBuilder(DatasetBuilder):
+    def save_training_dataset(self, training_data: pd.DataFrame, dataset_hash: str) -> None:
+        pass
+
+    def save_training_metadata(self, metadata: object) -> None:  # type: ignore[override]
+        pass
+
+
+###############################################################################
+def test_dataset_build_reports_experiments_left_out_by_the_split() -> None:
+    # Two experiments share one adsorbate-adsorbent pair; the other two pairs
+    # occur once and cannot be stratified, so the split drops them.
+    experiments = [
+        ("a", "co2", "carbon", "O=C=O"),
+        ("b", "co2", "carbon", "O=C=O"),
+        ("c", "n2", "13x", "N#N"),
+        ("d", "ch4", "mof-5", "C"),
+    ]
+    rows = [
+        {
+            "filename": name,
+            "temperature": 298.15,
+            "adsorbent_name": adsorbent,
+            "adsorbate_name": adsorbate,
+            "adsorbate_molecular_weight": 44.0,
+            "adsorbate_SMILE": smiles,
+            "pressure_units": "Pa",
+            "adsorption_units": "mol/kg",
+            "pressure": pressure,
+            "adsorbed_amount": pressure / 1e5,
+        }
+        for name, adsorbate, adsorbent, smiles in experiments
+        for pressure in (1e4, 5e4, 1e5)
+    ]
+    builder = _UnsavedBuilder(
+        DatasetBuilderConfig(),
+        serializer=None,  # type: ignore[arg-type]
+        dataset_label="qa",
+    )
+
+    result = builder.build_training_dataset(pd.DataFrame(rows))
+
+    assert result["success"] is True
+    assert result["total_samples"] == 2
+    assert result["exclusions"] == (
+        "2 of 4 experiments were excluded: 2 are the only experiment of their "
+        "adsorbate-adsorbent pair (the train/validation split needs at least two)."
+    )

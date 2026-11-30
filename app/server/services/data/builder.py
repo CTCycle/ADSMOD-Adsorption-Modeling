@@ -26,6 +26,57 @@ from server.services.data.sequences import (
 )
 
 
+# Why an experiment can be left out of a training dataset, phrased to follow
+# its count ("2 contain several species").
+EXCLUSION_REASONS = {
+    "mixture": "contain several species",
+    "sampled_out": "were left out by the sample size",
+    "no_species_properties": "have an adsorbate without stored properties",
+    "out_of_range": (
+        "have too few points within the temperature, pressure and uptake limits"
+    ),
+    "no_smiles": "have an adsorbate without a usable SMILES",
+    "single_pair": (
+        "are the only experiment of their adsorbate-adsorbent pair "
+        "(the train/validation split needs at least two)"
+    ),
+}
+
+
+###############################################################################
+class ExclusionTally:
+    """Count the experiments each build stage leaves out, by reason."""
+
+    def __init__(self, total: int) -> None:
+        self.total = total
+        self.counts: dict[str, int] = {}
+
+    # -------------------------------------------------------------------------
+    def note(self, reason: str, before: int, after: int) -> None:
+        if before > after:
+            self.counts[reason] = self.counts.get(reason, 0) + before - after
+
+    # -------------------------------------------------------------------------
+    def summary(self) -> str:
+        """Describe the excluded experiments, or return an empty string."""
+        count = sum(self.counts.values())
+        if count == 0:
+            return ""
+        reasons = "; ".join(
+            f"{number} {EXCLUSION_REASONS[reason]}"
+            for reason, number in self.counts.items()
+        )
+        return f"{count} of {self.total} experiments were excluded: {reasons}."
+
+    # -------------------------------------------------------------------------
+    def failed(self, error: dict[str, Any]) -> dict[str, Any]:
+        """Append the exclusion summary to a build error."""
+        summary = self.summary()
+        if not summary:
+            return error
+        return {**error, "error": f"{error['error']}. {summary}"}
+
+
 ###############################################################################
 class DatasetBuilderConfig:
     # -------------------------------------------------------------------------
@@ -95,50 +146,34 @@ class DatasetBuilder:
             return {"success": False, "error": "No adsorption data provided"}
 
         logger.debug("%s measurements in the dataset", len(adsorption_data))
-
-        aggregator = AggregateDatasets(self.configuration)
-        processed_data = aggregator.aggregate_adsorption_measurements(adsorption_data)
-
-        sample_size = self.config.sample_size
-        if sample_size < 1.0:
-            processed_data = processed_data.sample(
-                frac=sample_size, random_state=self.config.seed
-            ).reset_index(drop=True)
-
-        logger.debug("Aggregated dataset has %s experiments", len(processed_data))
-
-        if guest_data is not None and host_data is not None:
-            processed_data = aggregator.join_materials_properties(
-                processed_data, guest_data, host_data
-            )
-
-        logger.debug("Converting pressure into Pascal and uptake into mmol/g")
-        processed_data = PQ_units_conversion(processed_data)
-
-        sanitizer = DataSanitizer(self.configuration)
-        logger.debug("Filtering Out-of-Boundary values")
-        processed_data = sanitizer.exclude_OOB_values(processed_data)
-
-        sequencer = PressureUptakeSeriesProcess(self.configuration)
-        logger.debug("Performing sequence sanitization and filter by size")
-        processed_data = sequencer.remove_leading_zeros(processed_data)
-        processed_data = sequencer.filter_by_sequence_size(processed_data)
+        tally = ExclusionTally(int(adsorption_data["filename"].nunique()))
+        processed_data = self._select_experiments(
+            adsorption_data, guest_data, host_data, tally
+        )
 
         error = self._validate_processed_data(processed_data, reference_metadata)
         if error:
-            return error
+            return tally.failed(error)
 
+        before = len(processed_data)
         processed_data, smile_vocab, error = self._tokenize_smiles(
             processed_data, reference_metadata
         )
         if error:
-            return error
+            return tally.failed(error)
+        tally.note("no_smiles", before, len(processed_data))
 
         logger.debug(
             "Generate train and validation datasets through stratified splitting"
         )
         splitter = TrainValidationSplit(self.configuration)
+        before = len(processed_data)
         training_data = splitter.split_train_and_validation(processed_data)
+        tally.note("single_pair", before, len(training_data))
+        if training_data.empty:
+            return tally.failed(
+                {"success": False, "error": "No data remaining after filtering"}
+            )
         train_samples = training_data[training_data["split"] == "train"]
         validation_samples = training_data[training_data["split"] == "validation"]
 
@@ -151,7 +186,9 @@ class DatasetBuilder:
         training_data = normalizer.normalize_molecular_features(training_data)
         training_data = normalizer.PQ_series_normalization(training_data)
 
-        training_data = sequencer.PQ_series_padding(training_data)
+        training_data = PressureUptakeSeriesProcess(
+            self.configuration
+        ).PQ_series_padding(training_data)
 
         training_data, adsorbent_vocab = self._encode_adsorbents(
             training_data, train_samples, reference_metadata
@@ -178,12 +215,62 @@ class DatasetBuilder:
             len(validation_samples),
         )
 
+        exclusions = tally.summary()
+        if exclusions:
+            logger.warning("Training dataset build: %s", exclusions)
         return {
             "success": True,
             "total_samples": len(training_data),
             "train_samples": len(train_samples),
             "validation_samples": len(validation_samples),
+            "exclusions": exclusions,
         }
+
+    # -------------------------------------------------------------------------
+    def _select_experiments(
+        self,
+        adsorption_data: pd.DataFrame,
+        guest_data: pd.DataFrame | None,
+        host_data: pd.DataFrame | None,
+        tally: ExclusionTally,
+    ) -> pd.DataFrame:
+        """Aggregate, convert and filter experiments, noting each one left out."""
+        aggregator = AggregateDatasets(self.configuration)
+        processed_data = aggregator.aggregate_adsorption_measurements(adsorption_data)
+        tally.note("mixture", tally.total, len(processed_data))
+
+        sample_size = self.config.sample_size
+        if sample_size < 1.0:
+            before = len(processed_data)
+            processed_data = processed_data.sample(
+                frac=sample_size, random_state=self.config.seed
+            ).reset_index(drop=True)
+            tally.note("sampled_out", before, len(processed_data))
+
+        logger.debug("Aggregated dataset has %s experiments", len(processed_data))
+
+        if guest_data is not None and host_data is not None:
+            before = len(processed_data)
+            processed_data = aggregator.join_materials_properties(
+                processed_data, guest_data, host_data
+            )
+            tally.note("no_species_properties", before, len(processed_data))
+
+        logger.debug("Converting pressure into Pascal and uptake into mmol/g")
+        processed_data = PQ_units_conversion(processed_data)
+
+        logger.debug("Filtering Out-of-Boundary values")
+        before = len(processed_data)
+        processed_data = DataSanitizer(self.configuration).exclude_OOB_values(
+            processed_data
+        )
+
+        sequencer = PressureUptakeSeriesProcess(self.configuration)
+        logger.debug("Performing sequence sanitization and filter by size")
+        processed_data = sequencer.remove_leading_zeros(processed_data)
+        processed_data = sequencer.filter_by_sequence_size(processed_data)
+        tally.note("out_of_range", before, len(processed_data))
+        return processed_data
 
     # -------------------------------------------------------------------------
     def _validate_processed_data(

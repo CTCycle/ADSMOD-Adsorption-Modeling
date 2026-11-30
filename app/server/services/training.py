@@ -452,7 +452,14 @@ class TrainingService:
         if result.get("success"):
             return {
                 "success": True,
-                "message": "Training dataset built successfully.",
+                "message": " ".join(
+                    part
+                    for part in (
+                        "Training dataset built successfully.",
+                        result.get("exclusions"),
+                    )
+                    if part
+                ),
                 "total_samples": result.get("total_samples"),
                 "train_samples": result.get("train_samples"),
                 "validation_samples": result.get("validation_samples"),
