@@ -244,6 +244,25 @@ def test_three_decimal_values_import_when_the_file_proves_a_decimal_point(
 
 
 ###############################################################################
+def test_a_bad_species_cell_is_reported_for_that_species_only(
+    client: TestClient,
+) -> None:
+    csv = MIXTURE_CSV.replace("3.41,0.48", "abc,0.48")
+    bundle = _validate(client, csv, MIXTURE_MAPPING)
+
+    [issue] = [item for item in bundle["issues"] if item["code"] == "invalid_row"]
+    assert (issue["source_row"], issue["adsorbate"]) == (3, "CO2")
+    assert issue["message"].startswith("CO2: ")
+    # The N2 value of the same row is still read.
+    rows = {
+        (item["adsorbate"], item["source_row"])
+        for experiment in bundle["experiments"]
+        for item in experiment["observations"]
+    }
+    assert ("N2", 3) in rows and ("CO2", 3) not in rows
+
+
+###############################################################################
 def test_single_species_experiment_is_stored_plotted_and_fitted(
     client: TestClient,
 ) -> None:

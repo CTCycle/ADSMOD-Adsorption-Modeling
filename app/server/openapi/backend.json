@@ -8097,6 +8097,11 @@
             "type": "object",
             "title": "Best Models"
           },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "default": false
+          },
           "configuration": {
             "additionalProperties": true,
             "type": "object",
@@ -8126,11 +8131,6 @@
               }
             ],
             "title": "Job Id"
-          },
-          "stale": {
-            "type": "boolean",
-            "title": "Stale",
-            "default": false
           },
           "stale_reason": {
             "anyOf": [
@@ -8261,6 +8261,11 @@
           },
           "display_units": {
             "$ref": "#/components/schemas/DisplayUnits"
+          },
+          "skip_ineligible": {
+            "type": "boolean",
+            "title": "Skip Ineligible",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -8397,6 +8402,11 @@
             },
             "type": "object",
             "title": "Best Models"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "default": false
           }
         },
         "type": "object",
@@ -8866,6 +8876,17 @@
               }
             ],
             "title": "Experiment"
+          },
+          "adsorbate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adsorbate"
           },
           "remediation": {
             "anyOf": [

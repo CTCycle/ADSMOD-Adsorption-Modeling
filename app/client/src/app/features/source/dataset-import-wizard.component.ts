@@ -23,6 +23,7 @@ import type {
     ImportValidation,
     ImportableStructure,
     NormalizedExperimentPreview,
+    NormalizedObservationPreview,
     UnitCatalog,
     UnitOption,
     UnitQuantity,
@@ -55,6 +56,23 @@ function formatNumber(value: number): string {
 
 function formatPressureUnit(unit: string): string {
     return unit === '1' ? 'p/p₀' : unit;
+}
+
+/**
+ * Issues that belong to one previewed observation. A wide file yields one
+ * observation per species from each row, so an issue raised for one species
+ * column must not mark the other species of that row.
+ */
+export function observationIssues(
+    issues: readonly ImportIssue[],
+    observation: Pick<NormalizedObservationPreview, 'source_row' | 'adsorbate'>,
+): ImportIssue[] {
+    return issues.filter(
+        (issue) =>
+            issue.source_row !== null &&
+            issue.source_row === observation.source_row &&
+            (!issue.adsorbate || issue.adsorbate === observation.adsorbate),
+    );
 }
 
 @Component({
@@ -804,11 +822,7 @@ export class DatasetImportWizardComponent implements OnInit, AfterViewInit {
             observations[0]?.pressure_canonical_unit ?? '',
         );
         const rows: ExplorerRow[] = observations.map((item, index) => {
-            const rowIssues = issues.filter(
-                (issue) =>
-                    issue.source_row !== null &&
-                    issue.source_row === item.source_row,
-            );
+            const rowIssues = observationIssues(issues, item);
             const pressureSource = `${formatNumber(item.pressure_original)} ${formatPressureUnit(item.pressure_original_unit)}`;
             const uptakeSource = `${formatNumber(item.uptake_original)} ${item.uptake_original_unit}`;
             const pressure = `${formatNumber(item.pressure_canonical)} ${unit}`;

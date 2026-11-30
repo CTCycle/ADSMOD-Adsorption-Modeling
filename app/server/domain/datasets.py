@@ -45,6 +45,9 @@ class ImportIssue(BaseModel):
     column: str | None = None
     source_row: int | None = None
     experiment: str | None = None
+    # Set when a row of a per-species uptake column failed, so the issue is
+    # attributed to that species and not to other species of the same row.
+    adsorbate: str | None = None
     remediation: str | None = None
 
 

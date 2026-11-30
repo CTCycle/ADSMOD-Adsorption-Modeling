@@ -431,7 +431,12 @@ class AdsorptionImportEngine:
                         severity="error",
                         source_row=source_row,
                         experiment=group_key,
-                        message=str(exc),
+                        adsorbate=species if isinstance(species, str) else None,
+                        message=(
+                            f"{species}: {exc}"
+                            if isinstance(species, str)
+                            else str(exc)
+                        ),
                     )
                 )
                 continue

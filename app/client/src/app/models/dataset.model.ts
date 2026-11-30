@@ -100,6 +100,7 @@ export interface ImportIssue {
     column: string | null;
     source_row: number | null;
     experiment: string | null;
+    adsorbate?: string | null;
     remediation: string | null;
 }
 
