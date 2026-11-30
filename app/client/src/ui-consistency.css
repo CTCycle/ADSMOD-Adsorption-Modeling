@@ -643,8 +643,33 @@ button {
     white-space: nowrap;
   }
 
+  /* Docs and Settings move into the brand row, so the top bar gains no row. */
+  .console-sidebar {
+    position: relative;
+  }
+
   .console-sidebar-footer {
+    position: absolute;
+    top: var(--spacing-sm);
+    right: var(--spacing-md);
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    height: 36px;
+    margin: 0;
+    padding: 0;
+  }
+
+  .console-sidebar-footer::before {
     display: none;
+  }
+
+  .console-footer-link {
+    grid-template-columns: auto auto;
+    gap: 0.375rem;
+    min-height: 36px;
+    padding: 0 var(--spacing-sm);
+    border-radius: var(--radius-sm);
   }
 }
 
@@ -671,6 +696,17 @@ button {
   .console-status-bar {
     gap: 0.6rem;
     padding: 0 0.5rem;
+  }
+
+  /* Icon-only at phone width; the links keep their aria-label names. */
+  .console-footer-link {
+    grid-template-columns: auto;
+    min-width: 40px;
+    justify-content: center;
+  }
+
+  .console-footer-link span:last-child {
+    display: none;
   }
 }
 
