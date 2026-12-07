@@ -225,7 +225,7 @@ describe('AcquireViewComponent', () => {
         expect(syncBodies()[0]).toMatchObject({ category: 'guest', fraction: 0.25 });
     });
 
-    it('shows only runs from this visit on the card, with a link to the result', async () => {
+    it('shows only runs followed since the app loaded on the card, with a link to the result', async () => {
         const finished = { id: 'run-2', source_key: 'nist', operation: 'nist_category', parameters: { category: 'guest', fraction: 0.1 }, imported_count: 3 };
         runs = [run({ ...finished, id: 'old-run' })];
         const jobs = TestBed.inject(JobsMonitorService);
@@ -246,5 +246,24 @@ describe('AcquireViewComponent', () => {
         fixture.detectChanges();
         expect(activity()).toContain('3 saved');
         expect(activity()).toContain('View species');
+    });
+
+    it.each([
+        ['completed', 'completed'],
+        ['failed', 'failed'],
+        ['cancelled', 'cancelled'],
+    ])('shows a run that ended %s while the page was closed', async (status, label) => {
+        const fetching = { id: 'run-3', source_key: 'nist', operation: 'nist_category', parameters: { category: 'guest', fraction: 0.1 } };
+        runs = [run({ ...fetching, status: 'running', progress: 40 })];
+        const jobs = TestBed.inject(JobsMonitorService);
+        const first = await render();
+        await vi.waitFor(() => expect(jobs.activeCount()).toBe(1));
+        first.fixture.destroy();
+
+        runs = [run({ ...fetching, status })];
+        await jobs.refresh();
+
+        const { element } = await render();
+        expect(element.querySelector('.activity-status')?.textContent?.trim()).toBe(label);
     });
 });

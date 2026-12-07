@@ -9,7 +9,7 @@ import { JobsMonitorService } from '../../services/jobs-monitor.service';
 import { cancelPublicDataSyncRun } from '../../services/public-data.service';
 import { alreadyStoredCount, importedLink, isActiveStatus, jobTitle, pendingCount, statusLabel } from '../../shared/utils/job-presentation';
 
-/** Summary of a card's latest finished run, so results are visible where they were started. Running jobs are tracked in Jobs. */
+/** A card's running job, or the outcome of the latest one since the app loaded; older history stays in Jobs. */
 @Component({
     selector: 'adsmod-acquire-activity',
     standalone: true,
@@ -76,8 +76,6 @@ import { alreadyStoredCount, importedLink, isActiveStatus, jobTitle, pendingCoun
 })
 export class AcquireActivityComponent {
     readonly source = input.required<'nist' | 'pubchem' | 'cod'>();
-    /** Runs started or seen finishing while this page was open; older history stays in Jobs. */
-    readonly sessionRunIds = input.required<ReadonlySet<string>>();
 
     private readonly jobs = inject(JobsMonitorService);
     private readonly sourceJobs = computed(() =>
@@ -89,7 +87,7 @@ export class AcquireActivityComponent {
     protected readonly cancelError = signal<string | null>(null);
 
     protected readonly job = computed<UnifiedJob | undefined>(() =>
-        this.sourceJobs().find((job) => !isActiveStatus(job.status) && this.sessionRunIds().has(job.run?.id ?? '')),
+        this.sourceJobs().find((job) => !isActiveStatus(job.status) && this.jobs.sessionRunIds().has(job.id)),
     );
     protected readonly alreadyStored = computed(() => alreadyStoredCount(this.job()?.run));
     protected readonly remaining = computed(() => {

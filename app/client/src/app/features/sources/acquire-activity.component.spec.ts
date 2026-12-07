@@ -32,10 +32,11 @@ describe('AcquireActivityComponent', () => {
     const fetchMock = vi.fn();
 
     const render = (jobs: UnifiedJob[]) => {
-        TestBed.inject(JobsMonitorService).jobs.set(jobs);
+        const monitor = TestBed.inject(JobsMonitorService);
+        monitor.jobs.set(jobs);
+        jobs.forEach((item) => monitor.track(item.id));
         const fixture = TestBed.createComponent(AcquireActivityComponent);
         fixture.componentRef.setInput('source', 'nist');
-        fixture.componentRef.setInput('sessionRunIds', new Set(['run-1']));
         fixture.detectChanges();
         return { fixture, root: fixture.nativeElement as HTMLElement };
     };

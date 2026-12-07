@@ -184,7 +184,7 @@ const persistFraction = (category: NISTCategory, value: number): void => {
                 </table>
             </div>
             }
-            <adsmod-acquire-activity source="nist" [sessionRunIds]="sessionRunIds()" />
+            <adsmod-acquire-activity source="nist" />
         </section>
 
         <div class="acquire-grid">
@@ -247,7 +247,7 @@ const persistFraction = (category: NISTCategory, value: number): void => {
                         <p>Looks up stored species that have no PubChem identity yet{{ overview() ? ' (' + (overview()!.species_total - overview()!.species_enriched).toLocaleString(locale) + ' remaining)' : '' }}. Species already enriched or confirmed unresolvable are skipped. “Fetch 3D structures” downloads the 3D conformer for enriched species that have one but no local copy yet; it can also be fetched one species at a time from the Datasets detail panel.</p>
                     </details>
                 }
-                <adsmod-acquire-activity source="pubchem" [sessionRunIds]="sessionRunIds()" />
+                <adsmod-acquire-activity source="pubchem" />
             </section>
 
             <section class="public-section source-panel" id="acquire-cod">
@@ -333,7 +333,7 @@ const persistFraction = (category: NISTCategory, value: number): void => {
                     <p class="empty-inline" role="status">No matching COD records. Not every material has a published structure; try a narrower query.</p>
                 }
                 }
-                <adsmod-acquire-activity source="cod" [sessionRunIds]="sessionRunIds()" />
+                <adsmod-acquire-activity source="cod" />
             </section>
         </div>
         <adsmod-confirm-dialog
@@ -372,7 +372,6 @@ export class AcquireViewComponent implements OnInit, AfterViewInit {
     protected readonly codMode = signal<AcquireMode>(readMode('cod', 'single'));
     /** Share inputs currently holding a value outside 1-100, keyed `nist:<category>` or `bulk:<card>`. */
     private readonly invalidShares = signal<ReadonlySet<string>>(new Set());
-    protected readonly sessionRunIds = signal<ReadonlySet<string>>(new Set());
     protected readonly overview = signal<PublicDataOverviewResponse | null>(null);
     protected readonly bulkFractions = signal({ pubchem: 1, cod: 1 });
     protected readonly pubchemLooking = signal(false);
@@ -436,7 +435,6 @@ export class AcquireViewComponent implements OnInit, AfterViewInit {
             this.destroyed = true;
         });
         this.jobs.finished.pipe(takeUntilDestroyed()).subscribe((ended) => {
-            this.rememberRuns(ended.flatMap((job) => (job.run ? [job.run.id] : [])));
             if (ended.some((job) => job.source === 'nist')) void this.refreshCollections();
             void this.refreshOverview();
         });
@@ -754,20 +752,12 @@ export class AcquireViewComponent implements OnInit, AfterViewInit {
                 this.error.set(result.error);
                 return false;
             }
-            this.rememberRuns([result.data.id]);
+            this.jobs.track(result.data.id);
             void this.jobs.refresh();
-            if (!isActiveStatus(result.data.status)) {
-                if (result.data.source_key === 'nist') void this.refreshCollections();
-                void this.refreshOverview();
-            }
             return true;
         } finally {
             this.markSubmitting(key, false);
         }
-    }
-
-    private rememberRuns(ids: string[]): void {
-        if (ids.length) this.sessionRunIds.update((current) => new Set([...current, ...ids]));
     }
 
     private markSubmitting(key: string, active: boolean): void {

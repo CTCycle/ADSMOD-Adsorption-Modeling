@@ -29,14 +29,19 @@ export class JobsMonitorService {
     readonly activeRuns = computed(() =>
         this.jobs().flatMap((job) => (job.run !== null && isActiveStatus(job.status) ? [job.run] : [])),
     );
-    /** Emits jobs that were active on the previous refresh and have now ended. */
+    /** Emits each tracked job once, when a refresh first reports that it ended. */
     readonly finished = new Subject<UnifiedJob[]>();
+    /** Jobs submitted or seen active since the application loaded. */
+    readonly sessionRunIds = signal<ReadonlySet<string>>(new Set());
 
     private limit = PAGE_SIZE;
     private watchers = 0;
     private timer: number | null = null;
     private retryDelay = 0;
     private inFlight: Promise<void> | null = null;
+    private followUp: Promise<void> | null = null;
+    /** Tracked jobs whose end has not been reported yet. */
+    private readonly unfinished = new Set<string>();
 
     /** Start periodic refreshes until the returned function is called. */
     watch(): () => void {
@@ -54,12 +59,28 @@ export class JobsMonitorService {
         };
     }
 
+    /** Resolves with data requested no earlier than this call. */
     refresh(): Promise<void> {
-        this.inFlight ??= this.load().finally(() => {
+        if (this.inFlight) {
+            // The request under way may predate what the caller just changed.
+            this.followUp ??= this.inFlight.then(() => {
+                this.followUp = null;
+                return this.refresh();
+            });
+            return this.followUp;
+        }
+        this.inFlight = this.load().finally(() => {
             this.inFlight = null;
             this.schedule();
         });
         return this.inFlight;
+    }
+
+    /** Follow a job until it ends, whichever page is open. */
+    track(jobId: string): void {
+        if (this.sessionRunIds().has(jobId)) return;
+        this.unfinished.add(jobId);
+        this.sessionRunIds.update((current) => new Set([...current, jobId]));
     }
 
     loadMore(): Promise<void> {
@@ -83,8 +104,13 @@ export class JobsMonitorService {
     }
 
     private apply(payload: UnifiedJobListResponse): void {
-        const wasActive = new Set(this.jobs().filter((job) => isActiveStatus(job.status)).map((job) => job.id));
-        const ended = payload.jobs.filter((job) => wasActive.has(job.id) && !isActiveStatus(job.status));
+        // A resumed job turns active again after its end was reported, so every active job is re-armed.
+        for (const job of payload.jobs) {
+            if (!isActiveStatus(job.status)) continue;
+            this.track(job.id);
+            this.unfinished.add(job.id);
+        }
+        const ended = payload.jobs.filter((job) => !isActiveStatus(job.status) && this.unfinished.delete(job.id));
         this.jobs.set(payload.jobs);
         this.activeCount.set(payload.active_count);
         this.canLoadMore.set(this.limit < MAX_JOBS && payload.jobs.filter((job) => !isActiveStatus(job.status)).length >= this.limit);
