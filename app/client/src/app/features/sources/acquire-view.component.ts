@@ -14,6 +14,7 @@ import type {
     PublicDataSyncRun,
 } from '../../models/public-data.model';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
+import { AcquisitionService, AVAILABILITY_KEY } from '../../services/acquisition.service';
 import { JobsMonitorService } from '../../services/jobs-monitor.service';
 import {
     enrichChemicals as startChemicalEnrichment,
@@ -22,7 +23,6 @@ import {
     fetchNistCollections,
     fetchNistEditedExperiments,
     fetchNistIsotherms,
-    fetchPublicDataSyncRun,
     fetchPublicOverview,
     importCOD,
     lookupChemicals,
@@ -34,7 +34,7 @@ import {
 import { DataPaginationComponent } from '../../shared/components/data-pagination/data-pagination.component';
 import { EntityPickerComponent, type PickedEntity } from '../../shared/components/entity-picker/entity-picker.component';
 import { SegmentedControlComponent, type SegmentedOption } from '../../shared/components/segmented-control/segmented-control.component';
-import { formatDate, isActiveStatus, NIST_COLLECTIONS } from '../../shared/utils/job-presentation';
+import { formatDate, NIST_COLLECTIONS } from '../../shared/utils/job-presentation';
 import { APP_LOCALE } from '../../shared/utils/locale';
 import { AcquireActivityComponent } from './acquire-activity.component';
 import { NistTargetedSearchComponent } from './nist-targeted-search.component';
@@ -46,7 +46,6 @@ const MODE_OPTIONS: readonly SegmentedOption<AcquireMode>[] = [
     { value: 'single', label: 'Single' },
     { value: 'bulk', label: 'Bulk' },
 ];
-const AVAILABILITY_POLL_MS = 800;
 const MAX_COD_SELECTION = 50;
 
 const readFraction = (category: NISTCategory): number => {
@@ -95,8 +94,8 @@ const persistFraction = (category: NISTCategory, value: number): void => {
     standalone: true,
     imports: [FormsModule, AcquireActivityComponent, EntityPickerComponent, DataPaginationComponent, ConfirmDialogComponent, NistTargetedSearchComponent, SegmentedControlComponent],
     template: `
-        @if (error()) {
-            <div class="public-alert error" role="alert"><strong>Request failed.</strong><span>{{ error() }}</span><button type="button" class="button secondary" (click)="error.set(null)">Dismiss</button></div>
+        @if (error() ?? acquisition.error(); as message) {
+            <div class="public-alert error" role="alert"><strong>Request failed.</strong><span>{{ message }}</span><button type="button" class="button secondary" (click)="dismissError()">Dismiss</button></div>
         }
 
         <section class="public-section source-panel" id="acquire-nist">
@@ -107,7 +106,7 @@ const persistFraction = (category: NISTCategory, value: number): void => {
                 </div>
                 <div class="section-actions">
                     @if (nistMode() === 'bulk') {
-                        <button class="table-action availability-action" type="button" [disabled]="isSubmitting('nist:index:all')" [attr.aria-busy]="isSubmitting('nist:index:all')" (click)="checkAllAvailability()">{{ isSubmitting('nist:index:all') ? 'Checking…' : (availabilityKnown() ? 'Refresh availability' : 'Check availability') }}</button>
+                        <button class="table-action availability-action" type="button" [disabled]="isSubmitting(availabilityKey)" [attr.aria-busy]="isSubmitting(availabilityKey)" (click)="checkAllAvailability()">{{ isSubmitting(availabilityKey) ? 'Checking…' : (availabilityKnown() ? 'Refresh availability' : 'Check availability') }}</button>
                     }
                     <adsmod-segmented-control label="NIST acquisition mode" [options]="modeOptions" [value]="nistMode()" (valueChange)="setMode('nist', $event)" />
                 </div>
@@ -352,12 +351,14 @@ export class AcquireViewComponent implements OnInit, AfterViewInit {
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly destroyRef = inject(DestroyRef);
     private readonly jobs = inject(JobsMonitorService);
+    protected readonly acquisition = inject(AcquisitionService);
     private readonly targeted = viewChild<NistTargetedSearchComponent>('targeted');
     private destroyed = false;
 
     protected readonly locale = APP_LOCALE;
     protected readonly collectionRows = NIST_COLLECTIONS;
     protected readonly modeOptions = MODE_OPTIONS;
+    protected readonly availabilityKey = AVAILABILITY_KEY;
     protected readonly collections = signal<NISTCollectionView[]>([]);
     protected readonly fractions = signal<Record<NISTCategory, number>>({
         guest: readFraction('guest'),
@@ -365,7 +366,6 @@ export class AcquireViewComponent implements OnInit, AfterViewInit {
         experiments: readFraction('experiments'),
     });
     protected readonly error = signal<string | null>(null);
-    private readonly pendingSubmissions = signal<ReadonlySet<string>>(new Set());
 
     protected readonly nistMode = signal<AcquireMode>(readMode('nist', 'bulk'));
     protected readonly pubchemMode = signal<AcquireMode>(readMode('pubchem', 'single'));
@@ -438,6 +438,7 @@ export class AcquireViewComponent implements OnInit, AfterViewInit {
             if (ended.some((job) => job.source === 'nist')) void this.refreshCollections();
             void this.refreshOverview();
         });
+        this.acquisition.availabilityChecked.pipe(takeUntilDestroyed()).subscribe(() => void this.refreshCollections());
     }
 
     ngOnInit(): void {
@@ -531,47 +532,14 @@ export class AcquireViewComponent implements OnInit, AfterViewInit {
         return Math.min(100, Math.round((state.local_count / state.available_count) * 100));
     }
 
-    /** Availability probes are not acquisitions: poll the single run directly and refresh coverage. */
-    protected async checkAvailability(category: NISTCategory): Promise<void> {
-        const key = `nist:index:${category}`;
-        if (this.isSubmitting(key)) return;
+    protected checkAllAvailability(): Promise<void> {
         this.error.set(null);
-        this.markSubmitting(key, true);
-        try {
-            const started = await startPublicDataSync({ source_key: 'nist', operation: 'nist_index', category });
-            if (!started.data) {
-                this.error.set(started.error);
-                return;
-            }
-            let run = started.data;
-            while (!this.destroyed && isActiveStatus(run.status)) {
-                await new Promise((resolve) => window.setTimeout(resolve, AVAILABILITY_POLL_MS));
-                const polled = await fetchPublicDataSyncRun(run.id);
-                if (!polled.data) {
-                    this.error.set(polled.error);
-                    return;
-                }
-                run = polled.data;
-            }
-            if (run.status !== 'completed') this.error.set(run.error_detail || `Availability check ${run.status.replaceAll('_', ' ')}.`);
-            await this.refreshCollections();
-        } finally {
-            this.markSubmitting(key, false);
-        }
+        return this.acquisition.checkAllAvailability();
     }
 
-    protected async checkAllAvailability(): Promise<void> {
-        if (this.isSubmitting('nist:index:all')) return;
-        this.markSubmitting('nist:index:all', true);
-        try {
-            for (const { category } of this.collectionRows) {
-                if (this.isBusy('nist', category)) continue;
-                await this.checkAvailability(category);
-                if (this.error() || this.destroyed) break;
-            }
-        } finally {
-            this.markSubmitting('nist:index:all', false);
-        }
+    protected dismissError(): void {
+        this.error.set(null);
+        this.acquisition.error.set(null);
     }
 
     protected async fetchCollection(category: NISTCategory): Promise<void> {
@@ -715,13 +683,11 @@ export class AcquireViewComponent implements OnInit, AfterViewInit {
     }
 
     protected isBusy(source: string, key: string): boolean {
-        return this.jobs.activeRuns().some(
-            (run) => run.source_key === source && (run.parameters['category'] === key || run.operation === key),
-        );
+        return this.acquisition.isBusy(source, key);
     }
 
     protected isSubmitting(key: string): boolean {
-        return this.pendingSubmissions().has(key);
+        return this.acquisition.isSubmitting(key);
     }
 
     protected readonly formatDate = formatDate;
@@ -738,32 +704,8 @@ export class AcquireViewComponent implements OnInit, AfterViewInit {
         if (!this.destroyed && result.data) this.overview.set(result.data);
     }
 
-    /** Resolves true once the backend accepted the run, so callers keep user input on failure. */
-    private async queue(
-        key: string,
-        request: () => Promise<ApiResult<PublicDataSyncRun>>,
-    ): Promise<boolean> {
-        if (this.isSubmitting(key)) return false;
+    private queue(key: string, request: () => Promise<ApiResult<PublicDataSyncRun>>): Promise<boolean> {
         this.error.set(null);
-        this.markSubmitting(key, true);
-        try {
-            const result = await request();
-            if (!result.data) {
-                this.error.set(result.error);
-                return false;
-            }
-            this.jobs.track(result.data.id);
-            void this.jobs.refresh();
-            return true;
-        } finally {
-            this.markSubmitting(key, false);
-        }
-    }
-
-    private markSubmitting(key: string, active: boolean): void {
-        const next = new Set(this.pendingSubmissions());
-        if (active) next.add(key);
-        else next.delete(key);
-        this.pendingSubmissions.set(next);
+        return this.acquisition.submit(key, request);
     }
 }

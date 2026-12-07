@@ -266,4 +266,26 @@ describe('AcquireViewComponent', () => {
         const { element } = await render();
         expect(element.querySelector('.activity-status')?.textContent?.trim()).toBe(label);
     });
+
+    it('finishes checking every collection after the page is closed', async () => {
+        runs = [];
+        const { fixture, element } = await render();
+        (element.querySelector('.availability-action') as HTMLButtonElement).click();
+        fixture.destroy();
+        await vi.advanceTimersByTimeAsync(3000);
+
+        expect(syncBodies().map((body) => body['category'])).toEqual(['guest', 'host', 'experiments']);
+    });
+
+    it('shows a rejected fetch when the user returns to the page', async () => {
+        runs = [];
+        rejectSyncStart = true;
+        const first = await render();
+        (first.element.querySelector('.collection-row .button.primary') as HTMLButtonElement).click();
+        first.fixture.destroy();
+        await vi.advanceTimersByTimeAsync(0);
+
+        const { element } = await render();
+        expect(element.querySelector('.public-alert')?.textContent).toContain('Provider unavailable');
+    });
 });
