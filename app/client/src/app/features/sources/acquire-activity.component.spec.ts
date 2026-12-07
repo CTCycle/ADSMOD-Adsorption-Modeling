@@ -61,6 +61,24 @@ describe('AcquireActivityComponent', () => {
         expect(String(fetchMock.mock.calls[0][0])).toContain('/public-data/sync-runs/run-1/cancel');
     });
 
+    it('lists every active run beside the latest one to end', () => {
+        const as = (id: string, status: string, finishedAt: string | null = null): UnifiedJob => {
+            const base = job(status);
+            return { ...base, id, finished_at: finishedAt, run: { ...base.run!, id } };
+        };
+        // Newest first, as the jobs endpoint orders them.
+        const { root } = render([
+            as('queued', 'queued'),
+            as('later', 'completed', '2026-10-20T08:01:00Z'),
+            as('running', 'running'),
+            as('latest', 'failed', '2026-10-20T08:02:00Z'),
+        ]);
+
+        const statuses = Array.from(root.querySelectorAll('.activity-status')).map((item) => item.textContent?.trim());
+        expect(statuses).toEqual(['running', 'queued', 'failed']);
+        expect(root.querySelectorAll('adsmod-progress-bar')).toHaveLength(2);
+    });
+
     it('reports already-stored records separately from skipped ones', () => {
         const { root } = render([job('completed', { already_stored_count: 7 })]);
         expect(root.textContent).toContain('3 saved · 1 skipped · 0 failed');

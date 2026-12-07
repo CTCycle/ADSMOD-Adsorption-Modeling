@@ -9,13 +9,13 @@ import { JobsMonitorService } from '../../services/jobs-monitor.service';
 import { cancelPublicDataSyncRun } from '../../services/public-data.service';
 import { alreadyStoredCount, importedLink, isActiveStatus, jobTitle, pendingCount, statusLabel } from '../../shared/utils/job-presentation';
 
-/** A card's running job, or the outcome of the latest one since the app loaded; older history stays in Jobs. */
+/** A card's active jobs and the latest outcome since the app loaded; older history stays in Jobs. */
 @Component({
     selector: 'adsmod-acquire-activity',
     standalone: true,
     imports: [RouterLink, ProgressBarComponent],
     template: `
-        @if (active(); as running) {
+        @for (running of active(); track running.id) {
             <div class="activity" role="status">
                 <div class="activity-head">
                     <strong class="activity-title" [title]="title(running)">{{ title(running) }}</strong>
@@ -30,14 +30,15 @@ import { alreadyStoredCount, importedLink, isActiveStatus, jobTitle, pendingCoun
                         @if (running.run?.cancel_requested) {
                             <span>Cancelling after the current batch…</span>
                         } @else {
-                            <button class="text-button" type="button" [disabled]="cancelling()" (click)="cancel(running)">Cancel</button>
+                            <button class="text-button" type="button" [disabled]="cancelling().has(running.id)" (click)="cancel(running)">Cancel</button>
                         }
                         <button class="text-button" type="button" (click)="openDetails($event)">Details</button>
                     </span>
                 </div>
-                @if (cancelError(); as message) { <p class="activity-error" role="alert">{{ message }}</p> }
+                @if (cancelErrors()[running.id]; as message) { <p class="activity-error" role="alert">{{ message }}</p> }
             </div>
-        } @else if (job(); as current) {
+        }
+        @if (job(); as current) {
             <div class="activity" role="status">
                 <div class="activity-head">
                     <strong class="activity-title" [title]="title(current)">{{ title(current) }}</strong>
@@ -82,13 +83,17 @@ export class AcquireActivityComponent {
         this.jobs.jobs().filter((job) => job.run?.source_key === this.source() && job.run.operation !== 'nist_index'),
     );
 
-    protected readonly active = computed<UnifiedJob | undefined>(() => this.sourceJobs().find((job) => isActiveStatus(job.status)));
-    protected readonly cancelling = signal(false);
-    protected readonly cancelError = signal<string | null>(null);
+    /** Oldest first, the order the workers pick them up. */
+    protected readonly active = computed(() => this.sourceJobs().filter((job) => isActiveStatus(job.status)).reverse());
+    protected readonly cancelling = signal<ReadonlySet<string>>(new Set());
+    protected readonly cancelErrors = signal<Record<string, string | null>>({});
 
-    protected readonly job = computed<UnifiedJob | undefined>(() =>
-        this.sourceJobs().find((job) => !isActiveStatus(job.status) && this.jobs.sessionRunIds().has(job.id)),
-    );
+    protected readonly job = computed<UnifiedJob | undefined>(() => {
+        const endedAt = (job: UnifiedJob): number => Date.parse(job.finished_at ?? job.created_at);
+        return this.sourceJobs()
+            .filter((job) => !isActiveStatus(job.status) && this.jobs.sessionRunIds().has(job.id))
+            .sort((first, second) => endedAt(second) - endedAt(first))[0];
+    });
     protected readonly alreadyStored = computed(() => alreadyStoredCount(this.job()?.run));
     protected readonly remaining = computed(() => {
         const run = this.job()?.run;
@@ -103,12 +108,12 @@ export class AcquireActivityComponent {
     protected readonly label = statusLabel;
 
     protected async cancel(job: UnifiedJob): Promise<void> {
-        if (!job.run || this.cancelling()) return;
-        this.cancelling.set(true);
-        this.cancelError.set(null);
+        if (!job.run || this.cancelling().has(job.id)) return;
+        this.cancelling.update((current) => new Set([...current, job.id]));
+        this.cancelErrors.update((current) => ({ ...current, [job.id]: null }));
         const result = await cancelPublicDataSyncRun(job.run.id);
-        this.cancelError.set(result.error);
-        this.cancelling.set(false);
+        this.cancelErrors.update((current) => ({ ...current, [job.id]: result.error }));
+        this.cancelling.update((current) => new Set([...current].filter((id) => id !== job.id)));
         await this.jobs.refresh();
     }
 
