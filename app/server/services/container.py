@@ -167,18 +167,12 @@ class CoreServiceContainer:
         )
 
     # -------------------------------------------------------------------------
-    def shutdown(self) -> None:
-        self.job_manager.shutdown()
-
-    # -------------------------------------------------------------------------
-    async def shutdown_async(self) -> None:
-        await self.public_data_sync.close()
+    async def close_http_services(self) -> None:
         await self.public_data_service.close()
         await asyncio.gather(
             *(service.close() for service in self._retired_public_data_services),
             return_exceptions=True,
         )
-        self.shutdown()
 
 
 __all__ = ["CoreServiceContainer"]

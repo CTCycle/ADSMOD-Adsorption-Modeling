@@ -14,6 +14,7 @@ from server.common.utils.logger import logger
 from server.configurations.settings import PublicDataConfig
 from server.repositories.public_data import PublicDataRepository
 from server.repositories.schemas.types import normalize_identity
+from server.services.jobs import ServiceShuttingDown
 from server.services.data.nist_service import NISTDataService
 from server.services.data.public_data import (
     IdentityReviewRequired,
@@ -219,6 +220,8 @@ class PublicDataSyncCoordinator:
         self, *, source_key: str, operation: str, parameters: dict[str, Any]
     ) -> dict[str, Any]:
         async with self._enqueue_lock:
+            if self._closing:
+                raise ServiceShuttingDown
             if self._switch_paused:
                 raise RuntimeError(
                     "Database switching is in progress; retry the sync request shortly."
@@ -258,6 +261,8 @@ class PublicDataSyncCoordinator:
     # -------------------------------------------------------------------------
     async def resume(self, run_id: str) -> dict[str, Any]:
         async with self._enqueue_lock:
+            if self._closing:
+                raise ServiceShuttingDown
             if self._switch_paused:
                 raise RuntimeError(
                     "Database switching is in progress; retry the sync request shortly."

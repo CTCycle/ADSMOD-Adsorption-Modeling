@@ -33,6 +33,9 @@ from pathlib import Path
 from typing import Any
 
 PROBE_MARKER = "ADSMOD_DL_PROBE:"
+# Helper processes get no console, so a console Ctrl+C aimed at the backend
+# cannot interrupt them; the backend alone decides when they stop.
+NO_CONSOLE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 OPTIONAL_PACKAGES = ("torch", "keras", "scikit-learn")
 PROFILE_BASE = "Base"
 PROFILE_ML = "ML"
@@ -239,7 +242,12 @@ def run_probe(python: str, *, timeout: float = 240.0) -> dict[str, Any]:
     command = [python, "-I", str(Path(__file__).resolve()), "probe"]
     try:
         completed = subprocess.run(  # noqa: S603
-            command, capture_output=True, text=True, timeout=timeout, check=False
+            command,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+            creationflags=NO_CONSOLE,
         )
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": f"Import check timed out after {int(timeout)} s"}

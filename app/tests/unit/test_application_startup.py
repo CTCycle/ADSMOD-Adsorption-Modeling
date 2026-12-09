@@ -177,3 +177,34 @@ def test_lifespan_stops_active_process_jobs(tmp_path: Path) -> None:
             assert not worker.is_alive()
         assert manager.processes == {}
         assert manager.threads == {}
+
+
+###############################################################################
+def _blocking_thread_job(stop_event: Any) -> dict[str, str]:
+    stop_event.wait(timeout=30)
+    return {}
+
+
+###############################################################################
+def test_lifespan_cancels_thread_jobs_rejects_new_work_and_is_idempotent(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+
+    with TemporaryDirectory(dir=tmp_path) as directory:
+        application = create_app(_temporary_config(directory))
+        with TestClient(application) as client:
+            manager = application.state.core_container.job_manager
+            job_id = manager.start_job("shutdown-test", _blocking_thread_job)
+            application.state.stopping = True
+
+            blocked = client.get("/api/v1/jobs")
+            assert blocked.status_code == 503
+            application.state.stopping = False
+
+        status = manager.get_job_status(job_id)
+        assert status is not None and status["status"] == "cancelled"
+        assert manager.threads == {}
+        assert application.state.shutdown_complete.is_set()
+        # A second call after the lifespan has finished must not raise or repeat.
+        asyncio.run(app_module.shutdown_application(application))

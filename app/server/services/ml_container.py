@@ -58,9 +58,5 @@ class MlServiceContainer:
         self.training_service.config = config
         self.training_job_runner.config = config
 
-    # -------------------------------------------------------------------------
-    def shutdown(self) -> None:
-        self.job_manager.shutdown()
-
 
 __all__ = ["MlServiceContainer"]

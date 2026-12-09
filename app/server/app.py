@@ -4,10 +4,12 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+import threading
+from collections.abc import AsyncIterator, Awaitable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import get_args
+from time import monotonic
+from typing import Any, get_args
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse, Response
@@ -35,6 +37,7 @@ from server.common.constants import FASTAPI_DESCRIPTION, FASTAPI_TITLE
 from server.common.path import resolve_storage_root
 from server.repositories.database.initializer import prepare_database_for_startup
 from server.services.container import CoreServiceContainer
+from server.services.jobs import ServiceShuttingDown
 from server.services.system_status import SystemStatusSampler
 from server.services.training_data import TrainingDataService
 from server.api.settings import create_settings_router
@@ -208,6 +211,84 @@ def _register_ml(application: FastAPI, runtime: ApplicationRuntime) -> None:
 
 
 ###############################################################################
+# One budget covers the whole shutdown sequence so the launcher's own wait can
+# be sized above it; each step also has its own bound so one hang cannot starve
+# the steps after it (the database and log handles are always released).
+SHUTDOWN_BUDGET_SECONDS = 12.0
+SHUTDOWN_STEP_TIMEOUT_SECONDS = 5.0
+
+
+###############################################################################
+async def _run_shutdown_step(name: str, work: Awaitable[Any], timeout: float) -> None:
+    try:
+        await asyncio.wait_for(work, timeout=timeout)
+    except TimeoutError:
+        logger.warning(
+            "Shutdown step '%s' did not finish within %.0f s.", name, timeout
+        )
+    except Exception:  # noqa: BLE001
+        logger.warning("Shutdown step '%s' failed.", name, exc_info=True)
+
+
+###############################################################################
+async def shutdown_application(application: FastAPI) -> None:
+    """Stop work, then release resources in dependency order; safe to call twice."""
+    state = application.state
+    if state.shutdown_started:
+        return
+    state.shutdown_started = True
+    state.stopping = True
+    state.ready = False
+    started = monotonic()
+    deadline = started + SHUTDOWN_BUDGET_SECONDS
+
+    def remaining() -> float:
+        return max(1.0, deadline - monotonic())
+
+    core: CoreServiceContainer = state.core_container
+    ml_container = getattr(state, "ml_container", None)
+    managers = [core.job_manager]
+    if ml_container is not None and ml_container.job_manager is not None:
+        managers.append(ml_container.job_manager)
+    logger.info("Shutting down: stopping background work.")
+    # Signal every job first so they all wind down in parallel, then wait.
+    for manager in managers:
+        manager.begin_shutdown()
+    await asyncio.gather(
+        _run_shutdown_step(
+            "public data sync",
+            core.public_data_sync.close(),
+            SHUTDOWN_STEP_TIMEOUT_SECONDS,
+        ),
+        *(
+            _run_shutdown_step(
+                "background jobs",
+                asyncio.to_thread(manager.wait_stopped, remaining()),
+                remaining() + 2.0,
+            )
+            for manager in managers
+        ),
+    )
+    if state.runtime.database_ready:
+        await _run_shutdown_step(
+            "interrupted fitting sessions",
+            asyncio.to_thread(core.fitting_service.fail_interrupted_sessions),
+            SHUTDOWN_STEP_TIMEOUT_SECONDS,
+        )
+    await _run_shutdown_step(
+        "HTTP clients", core.close_http_services(), SHUTDOWN_STEP_TIMEOUT_SECONDS
+    )
+    await _run_shutdown_step(
+        "database",
+        asyncio.to_thread(core.database.dispose),
+        SHUTDOWN_STEP_TIMEOUT_SECONDS,
+    )
+    logger.info("Shutdown complete in %.1f s.", monotonic() - started)
+    close_file_logging()
+    state.shutdown_complete.set()
+
+
+###############################################################################
 @asynccontextmanager
 async def app_lifespan(application: FastAPI) -> AsyncIterator[None]:
     config: AdsmodConfig = application.state.config
@@ -232,26 +313,24 @@ async def app_lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.core_container.apply_settings(config)
         application.state.core_container.public_data_service.ensure_sources()
         application.state.core_container.fitting_service.fail_interrupted_sessions()
-        await application.state.core_container.public_data_sync.start()
         application.state.runtime.database_ready = True
+        # A shutdown requested while starting skips the remaining steps; the
+        # shutdown sequence below still runs and releases what exists.
+        if not application.state.stopping:
+            await application.state.core_container.public_data_sync.start()
     except Exception as exc:  # noqa: BLE001
         application.state.runtime.database_ready = False
         logger.warning(
             "Configured database is unavailable during startup (%s); database-dependent services are paused.",
             type(exc).__name__,
         )
-    application.state.deep_learning.start()
-    application.state.ready = True
+    if not application.state.stopping:
+        application.state.deep_learning.start()
+        application.state.ready = True
     try:
         yield
     finally:
-        application.state.ready = False
-        ml_container = getattr(application.state, "ml_container", None)
-        if ml_container is not None:
-            ml_container.shutdown()
-        await application.state.core_container.shutdown_async()
-        application.state.core_container.database.dispose()
-        close_file_logging()
+        await shutdown_application(application)
 
 
 ###############################################################################
@@ -259,6 +338,10 @@ async def database_switch_admission(
     request: Request, call_next: RequestResponseEndpoint
 ) -> Response:
     path = request.url.path
+    if request.app.state.stopping and path.startswith("/api/v1/"):
+        return JSONResponse(
+            status_code=503, content={"detail": "ADSMOD is shutting down."}
+        )
     if path.startswith("/api/v1/database"):
         return await call_next(request)
     if (
@@ -321,6 +404,11 @@ def create_app(
     )
     application.state.config = config
     application.state.ready = False
+    # ``stopping`` is set as soon as shutdown is requested (by a signal or the
+    # lifespan); ``shutdown_complete`` lets a console-close handler wait for it.
+    application.state.stopping = False
+    application.state.shutdown_started = False
+    application.state.shutdown_complete = threading.Event()
     application.state.core_container = container
     application.state.runtime = runtime
     application.state.deep_learning = runtime.deep_learning
@@ -331,6 +419,12 @@ def create_app(
     application.state.database_switch_lock = asyncio.Lock()
     application.state.database_request_gate = DatabaseRequestGate()
 
+    application.add_exception_handler(
+        ServiceShuttingDown,
+        lambda _request, exc: JSONResponse(
+            status_code=503, content={"detail": str(exc)}
+        ),
+    )
     application.add_middleware(BaseHTTPMiddleware, dispatch=database_switch_admission)
     application.add_middleware(
         CORSMiddleware,

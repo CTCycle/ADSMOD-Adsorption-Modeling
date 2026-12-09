@@ -70,12 +70,5 @@ class LazyMlContainer:
             if self._container is not None:
                 self._container.apply_settings(config)
 
-    # -------------------------------------------------------------------------
-    def shutdown(self) -> None:
-        with self._lock:
-            container = self._container
-        if container is not None:
-            container.shutdown()
-
 
 __all__ = ["LazyMlContainer"]

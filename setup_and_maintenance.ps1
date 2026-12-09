@@ -1260,13 +1260,19 @@ function Start-Application {
         Write-Ok "ADSMOD is running at $($settings.BackendUrl) (backend PID $($script:BackendProcess.Id))."
         Write-Host "Press Ctrl+C in this console to stop ADSMOD." -ForegroundColor Cyan
         while (-not $script:BackendProcess.WaitForExit(500)) { }
-        Write-Warn "ADSMOD backend exited with code $($script:BackendProcess.ExitCode)."
+        if ($script:BackendProcess.ExitCode -eq 0) {
+            Write-Ok "ADSMOD stopped."
+        } else {
+            Write-Warn "ADSMOD backend exited with code $($script:BackendProcess.ExitCode)."
+        }
     }
     finally {
         # Ctrl+C reaches the backend through the shared console, so give it time
-        # to run its normal shutdown before the process tree is forced down.
+        # to run its normal shutdown before the process tree is forced down. The
+        # backend bounds its own shutdown at about 22 s (request drain, job stop,
+        # database release), so this wait only expires if it is truly stuck.
         if ($null -ne $script:BackendProcess -and -not $script:BackendProcess.HasExited) {
-            [void]$script:BackendProcess.WaitForExit(10000)
+            [void]$script:BackendProcess.WaitForExit(30000)
         }
         Stop-OwnedProcess -Process $script:BackendProcess -Name 'backend'
         $script:BackendProcess = $null

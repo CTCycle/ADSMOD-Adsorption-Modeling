@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -287,6 +288,11 @@ class TrainingJobRunner:
                 target=run_training_process,
                 kwargs={**self.process_context, **process_kwargs},
             )
+            # Registered so application shutdown can kill the child if it does
+            # not stop within the shutdown deadline.
+            self.job_manager.register_child(
+                job_id, worker.process.pid if worker.process is not None else None
+            )
 
             result = self.monitor_training_process(
                 job_id,
@@ -315,6 +321,7 @@ class TrainingJobRunner:
             )
             raise
         finally:
+            self.job_manager.unregister_child(job_id)
             if worker.is_alive():
                 worker.terminate()
                 worker.join(timeout=5)
@@ -382,7 +389,14 @@ class TrainingService:
         return DatasetSourcesResponse(datasets=datasets)
 
     # -------------------------------------------------------------------------
-    def run_dataset_build(self, request_data: dict[str, Any]) -> dict[str, Any]:
+    def run_dataset_build(
+        self,
+        request_data: dict[str, Any],
+        stop_event: threading.Event | None = None,
+    ) -> dict[str, Any]:
+        def cancelled() -> bool:
+            return stop_event is not None and stop_event.is_set()
+
         request = DatasetBuildRequest(**request_data)
         logger.info("Building training dataset with config: %s", request.model_dump())
 
@@ -421,6 +435,9 @@ class TrainingService:
                     "message": "Failed to load reference checkpoint metadata.",
                 }
 
+        if cancelled():
+            return {}
+
         config = DatasetBuilderConfig(
             sample_size=request.sample_size,
             validation_size=request.validation_size,
@@ -435,6 +452,8 @@ class TrainingService:
         adsorption_data, guest_data, host_data, dataset_label = (
             composer.compose_datasets(selections)
         )
+        if cancelled():
+            return {}
 
         builder = DatasetBuilder(
             config,

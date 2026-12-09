@@ -3,13 +3,15 @@
 
 from __future__ import annotations
 import multiprocessing
+import subprocess
+import sys
 import threading
 import time
 import pytest
 import importlib
 import os
 from typing import Any
-from server.services.jobs import JobManager
+from server.services.jobs import JobManager, ServiceShuttingDown
 
 
 # Core jobs
@@ -240,3 +242,49 @@ def test_ml_bootstrap_configures_torch_backend_before_keras_import(monkeypatch) 
     bootstrap.configure_environment()
     assert os.environ["KERAS_BACKEND"] == "torch"
     assert os.environ["MPLBACKEND"] == "Agg"
+
+
+###############################################################################
+def test_shutdown_refuses_new_jobs_and_cancels_active_ones() -> None:
+    manager = JobManager()
+    finished = threading.Event()
+    job_id = manager.start_job(
+        "closing",
+        _cancellable_thread_job,
+        kwargs={"finished_event": finished},
+    )
+
+    manager.begin_shutdown()
+
+    with pytest.raises(ServiceShuttingDown):
+        manager.start_job("late", _successful_thread_job)
+    manager.wait_stopped(5)
+    assert finished.wait(timeout=2)
+    assert manager.get_job_status(job_id)["status"] == "cancelled"
+    assert manager.threads == {}
+
+
+###############################################################################
+def test_wait_stopped_kills_a_registered_child_that_outlives_the_deadline() -> None:
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    manager = JobManager()
+    release = threading.Event()
+
+    def runner(stop_event: threading.Event) -> dict[str, str]:
+        # A job that ignores its stop event until its child dies, like a
+        # training monitor waiting on a worker process.
+        while child.poll() is None and not release.is_set():
+            time.sleep(0.02)
+        return {}
+
+    try:
+        job_id = manager.start_job("child", runner)
+        manager.register_child(job_id, child.pid)
+        manager.begin_shutdown()
+        manager.wait_stopped(0.3)
+
+        assert child.wait(timeout=5) is not None
+        assert manager.threads == {}
+    finally:
+        release.set()
+        child.kill()

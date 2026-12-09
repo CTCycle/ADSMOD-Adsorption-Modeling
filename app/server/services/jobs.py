@@ -10,7 +10,6 @@ import multiprocessing
 import os
 import queue
 import signal
-import subprocess
 import threading
 import uuid
 from collections.abc import Callable
@@ -19,8 +18,17 @@ from logging import Logger
 from time import monotonic, sleep
 from typing import Any
 
+from server.common.processes import terminate_tree
 from server.common.utils.encoding import normalize_error_text
 from server.common.utils.logger import logger as shared_logger
+
+
+###############################################################################
+class ServiceShuttingDown(RuntimeError):
+    """Raised when work is submitted after application shutdown has begun."""
+
+    def __init__(self) -> None:
+        super().__init__("ADSMOD is shutting down and cannot accept new work.")
 
 
 ###############################################################################
@@ -110,6 +118,9 @@ def run_process_runner(
     args: tuple[Any, ...],
     kwargs: dict[str, Any],
 ) -> None:
+    # A console Ctrl+C reaches every process on the console; the parent owns
+    # shutdown and stops this process through ``stop_event``.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
     if stop_event.is_set():
         return
 
@@ -150,16 +161,40 @@ class JobManager:
         self.thread_stop_events: dict[str, threading.Event] = {}
         self.processes: dict[str, _ProcessJobState] = {}
         self.job_configs: dict[str, _JobExecutionConfig] = {}
+        self.children: dict[str, int] = {}
         self.lock = threading.Lock()
+        self._closing = False
 
     # -------------------------------------------------------------------------
-    def shutdown(self, timeout_seconds: float = 10.0) -> None:
-        """Cancel active jobs and release process resources before app close."""
+    @property
+    def closing(self) -> bool:
+        return self._closing
+
+    # -------------------------------------------------------------------------
+    def begin_shutdown(self) -> None:
+        """Refuse new jobs and signal every active job to stop; does not block."""
         with self.lock:
+            self._closing = True
             active_job_ids = list(self.threads)
         for job_id in active_job_ids:
             self.cancel_job(job_id)
 
+    # -------------------------------------------------------------------------
+    def register_child(self, job_id: str, pid: int | None) -> None:
+        """Track a process a job thread spawned itself, so shutdown can kill it."""
+        if pid is None:
+            return
+        with self.lock:
+            self.children[job_id] = pid
+
+    # -------------------------------------------------------------------------
+    def unregister_child(self, job_id: str) -> None:
+        with self.lock:
+            self.children.pop(job_id, None)
+
+    # -------------------------------------------------------------------------
+    def wait_stopped(self, timeout_seconds: float = 10.0) -> None:
+        """Wait for jobs to finish after ``begin_shutdown``; kill what outlasts the deadline."""
         deadline = monotonic() + max(0.0, timeout_seconds)
         while True:
             with self.lock:
@@ -176,6 +211,10 @@ class JobManager:
 
             if monotonic() >= deadline:
                 self._force_terminate_processes(process_states)
+                with self.lock:
+                    children = list(self.children.values())
+                for pid in children:
+                    terminate_tree(pid)
                 for thread in threads:
                     thread.join(timeout=1.0)
                 with self.lock:
@@ -230,6 +269,8 @@ class JobManager:
         ) = None,
         process_stop_timeout_seconds: float | None = None,
     ) -> str:
+        if self._closing:
+            raise ServiceShuttingDown
         if run_mode not in ("thread", "process"):
             raise ValueError(f"Unsupported run_mode: {run_mode}")
         if run_mode == "process" and not self.supports_argument(runner, "stop_event"):
@@ -263,6 +304,8 @@ class JobManager:
         )
 
         with self.lock:
+            if self._closing:
+                raise ServiceShuttingDown
             self._prune_finished_jobs()
             self.jobs[job_id] = state
             self.job_configs[job_id] = config
@@ -425,36 +468,7 @@ class JobManager:
 
     # -------------------------------------------------------------------------
     def terminate_process_tree(self, process_id: int | None) -> None:
-        if process_id is None:
-            return
-
-        if os.name == "nt":
-            try:
-                subprocess.run(
-                    ["taskkill", "/PID", str(process_id), "/T", "/F"],
-                    check=False,
-                    capture_output=True,
-                )
-            except Exception as exc:  # noqa: BLE001
-                self._logger.warning(
-                    "Failed to terminate process %s: %s", process_id, exc
-                )
-            return
-
-        try:
-            os.killpg(process_id, signal.SIGTERM)
-        except ProcessLookupError:
-            return
-        except Exception as exc:  # noqa: BLE001
-            self._logger.warning("Failed to terminate process %s: %s", process_id, exc)
-            return
-
-        try:
-            os.killpg(process_id, signal.SIGKILL)
-        except ProcessLookupError:
-            return
-        except Exception as exc:  # noqa: BLE001
-            self._logger.warning("Failed to force kill process %s: %s", process_id, exc)
+        terminate_tree(process_id)
 
     # -------------------------------------------------------------------------
     def consume_process_messages(
@@ -794,4 +808,9 @@ def format_error_message(exc: Exception) -> str:
     return message[:500]
 
 
-__all__ = ["JobManager", "format_error_message", "run_process_runner"]
+__all__ = [
+    "JobManager",
+    "ServiceShuttingDown",
+    "format_error_message",
+    "run_process_runner",
+]

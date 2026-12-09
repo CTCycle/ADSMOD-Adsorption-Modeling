@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import logging.config
 import os
@@ -55,13 +56,36 @@ class AccessLogFilter(logging.Filter):
         return True
 
 
+class CancelledRequestFilter(logging.Filter):
+    """Report a request cancelled by the shutdown timeout in one line.
+
+    Uvicorn logs the ``CancelledError`` of such a request as an application
+    crash with a traceback, which is noise: the cancellation is the intended
+    outcome and uvicorn already reports how many tasks it cancelled. Any other
+    exception keeps its traceback.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        exc_info = record.exc_info
+        if exc_info and isinstance(exc_info[1], asyncio.CancelledError):
+            record.levelno, record.levelname = logging.WARNING, "WARNING"
+            record.msg = "A request was still running at shutdown and was cancelled."
+            record.args = ()
+            record.exc_info = record.exc_text = None
+        return True
+
+
 def uvicorn_logging_config() -> dict:
     """Extend Uvicorn's standard configuration without adding duplicate handlers."""
     from uvicorn.config import LOGGING_CONFIG
 
     config = deepcopy(LOGGING_CONFIG)
-    config["filters"] = {"access_policy": {"()": AccessLogFilter}}
+    config["filters"] = {
+        "access_policy": {"()": AccessLogFilter},
+        "cancelled_request": {"()": CancelledRequestFilter},
+    }
     config["handlers"]["access"]["filters"] = ["access_policy"]
+    config["handlers"]["default"]["filters"] = ["cancelled_request"]
     return config
 
 

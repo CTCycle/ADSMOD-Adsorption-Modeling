@@ -9,9 +9,8 @@ import multiprocessing
 import os
 import queue
 import signal
-import subprocess
-import time
 
+from server.common.processes import terminate_tree
 from server.common.utils.logger import logger
 
 
@@ -166,24 +165,7 @@ class ProcessWorker:
 
     # -------------------------------------------------------------------------
     def terminate_process_tree(self, process: multiprocessing.Process) -> None:
-        pid = process.pid
-        if pid is None:
-            return
-        if os.name == "nt":
-            subprocess.run(
-                ["cmd", "/c", f"taskkill /PID {pid} /T /F"],
-                check=False,
-                capture_output=True,
-            )
-            return
-        try:
-            pgid = os.getpgid(pid)
-            os.killpg(pgid, signal.SIGTERM)
-            time.sleep(1)
-            if process.is_alive():
-                os.killpg(pgid, signal.SIGKILL)
-        except ProcessLookupError:
-            return
+        terminate_tree(process.pid)
 
     # -------------------------------------------------------------------------
     @property
@@ -199,6 +181,9 @@ def process_target(
     kwargs: dict[str, Any],
     worker: WorkerChannels,
 ) -> None:
+    # A console Ctrl+C reaches every process on the console; the backend owns
+    # shutdown and stops this process through ``worker.stop_event``.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
     if os.name != "nt":
         os.setsid()
     target(worker=worker, **kwargs)

@@ -150,6 +150,7 @@ class DeepLearningManager:
                     text=True,
                     timeout=15,
                     check=False,
+                    creationflags=runner.NO_CONSOLE,
                 )
                 for line in query.stdout.splitlines():
                     name, _, driver = line.partition(",")
@@ -164,6 +165,7 @@ class DeepLearningManager:
                     text=True,
                     timeout=15,
                     check=False,
+                    creationflags=runner.NO_CONSOLE,
                 )
                 match = re.search(r"CUDA (?:UMD )?Version:\s*([\d.]+)", summary.stdout)
                 info.cuda_level = match.group(1) if match else None
