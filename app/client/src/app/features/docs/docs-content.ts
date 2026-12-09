@@ -204,9 +204,10 @@ export const DOCS_GROUPS: readonly DocsGroup[] = [
                 title: 'Settings',
                 intro: 'Manage application defaults that affect future requests and jobs.',
                 steps: [
-                    { title: 'Choose a category', description: 'Use the tabs to move between runtime, import, public-data, fitting, and training settings.' },
-                    { title: 'Save or discard edits', description: 'Save applies validated changes; Cancel restores the last saved values.' },
-                    { title: 'Restart when prompted', description: 'Host and port changes are stored immediately and take effect after ADSMOD restarts.' },
+                    { title: 'Choose a category', description: 'Pick Data import, Public data, Fitting & jobs, Training, Database or Deep learning from the list on the left. Only the settings panel scrolls, and the selection is kept in the page address.' },
+                    { title: 'Let changes save', description: 'Valid edits save automatically a moment after you make them and the header shows the save status. Invalid values are listed above the panel and are not saved until corrected.' },
+                    { title: 'Reset if needed', description: 'Reset all to defaults in the header restores every application setting after you confirm. Database and deep learning are not affected.' },
+                    { title: 'Restart when prompted', description: 'Settings that only apply at startup are saved immediately and take effect after ADSMOD restarts.' },
                 ],
                 tips: ['Database connection values and storage paths remain bootstrap settings in settings/.env.', 'A running job keeps the settings snapshot it started with.'],
             },

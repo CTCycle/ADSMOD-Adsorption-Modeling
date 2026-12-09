@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatabaseSettings, SettingsResponse, UserSettings } from '../../models/settings.model';
 import { SettingsPageComponent } from './settings-page.component';
@@ -138,8 +139,11 @@ describe('SettingsPageComponent automatic persistence', () => {
             return apiResponse(persistedSettings);
         });
         vi.stubGlobal('fetch', fetchMock);
+        // jsdom does not implement scrolling; the page only uses it to reveal the selected tab.
+        Element.prototype.scrollIntoView = vi.fn();
         await TestBed.configureTestingModule({
             imports: [SettingsPageComponent],
+            providers: [provideRouter([])],
         }).compileComponents();
     });
 
@@ -201,11 +205,12 @@ describe('SettingsPageComponent automatic persistence', () => {
         const saved = JSON.parse(String(settingsWrites()[0][1]?.body)) as UserSettings;
         expect(saved.datasets.column_detection_cutoff).toBe(0.75);
         expect('runtime' in saved).toBe(false);
-        const ordinaryButtons = Array.from(
-            fixture.nativeElement.querySelectorAll('.settings-actions button'),
+        const headerButtons = Array.from(
+            fixture.nativeElement.querySelectorAll('.settings-header button'),
         ) as HTMLButtonElement[];
-        expect(ordinaryButtons.map((button) => button.textContent?.trim())).toEqual(['Reset to defaults']);
+        expect(headerButtons.map((button) => button.textContent?.trim())).toEqual(['Reset all to defaults']);
         expect(fixture.nativeElement.querySelector('[role="alertdialog"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('.settings-actions')).toBeNull();
     });
 
     it('autosaves controls across all four application-settings tabs', async () => {
@@ -393,24 +398,54 @@ describe('SettingsPageComponent automatic persistence', () => {
         expect(settingsWrites()).toHaveLength(0);
     });
 
-    it('autosaves reset-to-defaults without a confirmation dialog', async () => {
+    it('resets every setting to defaults only after confirmation', async () => {
         const fixture = await createPage();
         vi.useFakeTimers();
-        const cutoff = fixture.nativeElement.querySelector('#setting-detection-cutoff') as HTMLInputElement;
+        const element = fixture.nativeElement as HTMLElement;
+        const cutoff = element.querySelector('#setting-detection-cutoff') as HTMLInputElement;
         cutoff.value = '0.75';
         cutoff.dispatchEvent(new Event('input', { bubbles: true }));
         fixture.detectChanges();
         await advanceAutosave();
         expect(settingsWrites()).toHaveLength(1);
-        const reset = Array.from(fixture.nativeElement.querySelectorAll('.settings-actions button') as NodeListOf<HTMLButtonElement>)
-            .find((button) => button.textContent?.includes('Reset to defaults')) as HTMLButtonElement;
-        reset.click();
+
+        const openDialog = () => {
+            (element.querySelector('.settings-reset') as HTMLButtonElement).click();
+            fixture.detectChanges();
+        };
+        openDialog();
+        expect(element.querySelector('[role="alertdialog"]')).not.toBeNull();
+        (element.querySelector('[role="alertdialog"] .button.secondary') as HTMLButtonElement).click();
         fixture.detectChanges();
         await advanceAutosave();
+        expect(element.querySelector('[role="alertdialog"]')).toBeNull();
+        expect(settingsWrites()).toHaveLength(1);
 
+        openDialog();
+        (element.querySelector('.confirm-destructive') as HTMLButtonElement).click();
+        fixture.detectChanges();
+        await advanceAutosave();
         expect(settingsWrites()).toHaveLength(2);
         expect(JSON.parse(String(settingsWrites()[1][1]?.body)).datasets.column_detection_cutoff).toBe(defaults.datasets.column_detection_cutoff);
-        expect(fixture.nativeElement.querySelector('[role="alertdialog"]')).toBeNull();
+        expect(element.querySelector('[role="alertdialog"]')).toBeNull();
+    });
+
+    it('groups the categories, keeps one panel frame and moves with the arrow keys', async () => {
+        const fixture = await createPage();
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('#settings-tab-training')).not.toBeNull();
+        });
+        const element = fixture.nativeElement as HTMLElement;
+        expect(Array.from(element.querySelectorAll('.settings-tab-group')).map((item) => item.textContent?.trim())).toEqual(['Data', 'Modeling', 'System']);
+        expect(element.querySelectorAll('[role="tabpanel"]')).toHaveLength(1);
+
+        const first = element.querySelector('#settings-tab-import') as HTMLButtonElement;
+        first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        fixture.detectChanges();
+        expect(element.querySelector('#settings-tab-public-data')?.getAttribute('aria-selected')).toBe('true');
+        expect(element.querySelector('.settings-header h2')?.textContent).toContain('Public data');
+        expect(element.querySelector('#setting-nist-concurrency')).not.toBeNull();
     });
 
     it('keeps database settings available when application settings cannot load', async () => {
@@ -419,10 +454,7 @@ describe('SettingsPageComponent automatic persistence', () => {
             return { ok: false, status: 503, json: async () => ({ detail: 'Settings unavailable.' }) } as Response;
         });
         const fixture = await createPage();
-        const buttons = fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>;
-        const databaseButton = Array.from(buttons)
-            .find((button) => button.textContent?.includes('Database settings')) as HTMLButtonElement;
-        databaseButton.click();
+        (fixture.nativeElement.querySelector('#settings-tab-database') as HTMLButtonElement).click();
         fixture.detectChanges();
         await vi.waitFor(() => {
             fixture.detectChanges();
