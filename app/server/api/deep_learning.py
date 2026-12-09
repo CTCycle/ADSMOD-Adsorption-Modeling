@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import asyncio
-import threading
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
@@ -18,7 +17,6 @@ from server.domain.deep_learning import (
     DeepLearningStatusResponse,
 )
 from server.services.deep_learning import (
-    SHUTDOWN_DELAY_SECONDS,
     DeepLearningManager,
     DeepLearningOperationError,
 )
@@ -26,7 +24,7 @@ from server.services.deep_learning import (
 
 ###############################################################################
 def require_deep_learning(request: Request) -> None:
-    """Router dependency: training endpoints only run on a verified installation."""
+    """Route dependency: work that needs the ML stack only starts when it is verified."""
     manager: DeepLearningManager = request.app.state.deep_learning
     available, reason = manager.availability()
     if not available:
@@ -43,13 +41,8 @@ def _manager(request: Request) -> DeepLearningManager:
 
 
 ###############################################################################
-async def get_status(
-    request: Request, refresh: Annotated[bool, Query()] = False
-) -> DeepLearningStatusResponse:
-    manager = _manager(request)
-    if refresh:
-        await asyncio.to_thread(manager.refresh)
-    return await asyncio.to_thread(manager.status)
+async def get_status(request: Request) -> DeepLearningStatusResponse:
+    return await asyncio.to_thread(_manager(request).status)
 
 
 ###############################################################################
@@ -63,35 +56,41 @@ async def get_plan(
 async def start_operation(
     request: Request, payload: DeepLearningOperationRequest
 ) -> DeepLearningOperationAccepted:
-    if not payload.confirm:
-        raise HTTPException(
-            status_code=422,
-            detail="Explicit confirmation is required: ADSMOD closes while dependencies change.",
-        )
-    request_shutdown = getattr(request.app.state, "request_shutdown", None)
-    if request_shutdown is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This ADSMOD process cannot restart itself; start it with the launcher or 'python -m server.cli'.",
-        )
     try:
         operation_id = await asyncio.to_thread(_manager(request).begin, payload.action)
     except DeepLearningOperationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-    # Let this response reach the client before the server begins closing.
-    timer = threading.Timer(SHUTDOWN_DELAY_SECONDS, request_shutdown)
-    timer.daemon = True
-    timer.start()
     return DeepLearningOperationAccepted(
         operation_id=operation_id, action=payload.action
     )
 
 
 ###############################################################################
+async def start_verification(request: Request) -> DeepLearningStatusResponse:
+    manager = _manager(request)
+    try:
+        await asyncio.to_thread(manager.verify)
+    except DeepLearningOperationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return await asyncio.to_thread(manager.status)
+
+
+###############################################################################
+async def cancel(request: Request) -> DeepLearningStatusResponse:
+    manager = _manager(request)
+    try:
+        await asyncio.to_thread(manager.cancel)
+    except DeepLearningOperationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return await asyncio.to_thread(manager.status)
+
+
+###############################################################################
 async def get_log(
-    request: Request, lines: Annotated[int, Query(ge=1, le=500)] = 80
+    request: Request, lines: Annotated[int, Query(ge=1, le=2000)] = 200
 ) -> DeepLearningLogResponse:
-    return DeepLearningLogResponse(lines=_manager(request).log_tail(lines))
+    path, tail = await asyncio.to_thread(_manager(request).log_tail, lines)
+    return DeepLearningLogResponse(path=path, lines=tail)
 
 
 ###############################################################################
@@ -111,6 +110,20 @@ def create_deep_learning_router() -> APIRouter:
         start_operation,
         methods=["POST"],
         response_model=DeepLearningOperationAccepted,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    router.add_api_route(
+        "/verify",
+        start_verification,
+        methods=["POST"],
+        response_model=DeepLearningStatusResponse,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    router.add_api_route(
+        "/cancel",
+        cancel,
+        methods=["POST"],
+        response_model=DeepLearningStatusResponse,
         status_code=status.HTTP_202_ACCEPTED,
     )
     router.add_api_route(

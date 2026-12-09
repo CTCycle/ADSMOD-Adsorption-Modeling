@@ -53,8 +53,10 @@ class TrainingProcessRunner:
         snapshot_access: TrainingDataAccess,
         artifact_root: Path,
         checkpoints_dir: Path,
+        device: str = "cpu",
     ) -> None:
         self.worker = worker
+        self.device = device
         self.data_serializer = TrainingDataSerializer(snapshot_access, artifact_root)
         self.model_serializer = ModelSerializer(checkpoints_dir)
 
@@ -147,6 +149,21 @@ class TrainingProcessRunner:
             )
 
     # -------------------------------------------------------------------------
+    def activate_device(self, configuration: dict[str, Any]) -> None:
+        """Apply the device chosen by the API and tell the user what is used."""
+        use_gpu = self.device != "cpu"
+        configuration["use_device_GPU"] = use_gpu
+        if use_gpu:
+            configuration["device_ID"] = int(self.device.partition(":")[2] or 0)
+        active = DeviceConfig(configuration).set_device()
+        if use_gpu and active.type == "cpu":
+            self.log(
+                f"{self.device} was requested but CUDA is unavailable in the "
+                "training process; falling back to the CPU."
+            )
+        self.log(f"Training device: {active}.")
+
+    # -------------------------------------------------------------------------
     def start_training(self, configuration: dict[str, Any]) -> None:
         dataset_label = self.data_serializer.normalize_dataset_label(
             configuration.get("dataset_label")
@@ -184,7 +201,7 @@ class TrainingProcessRunner:
         train_dataset = train_loader.build_training_dataloader(train_data)
         validation_dataset = val_loader.build_training_dataloader(validation_data)
 
-        DeviceConfig(configuration).set_device()
+        self.activate_device(configuration)
         custom_name = configuration.get("custom_name")
         if custom_name and isinstance(custom_name, str) and custom_name.strip():
             safe_name = "".join(
@@ -273,7 +290,7 @@ class TrainingProcessRunner:
         train_dataset = train_loader.build_training_dataloader(train_data)
         validation_dataset = val_loader.build_training_dataloader(validation_data)
 
-        DeviceConfig(train_config).set_device()
+        self.activate_device(train_config)
 
         from_epoch = session.get("epochs", 0)
         total_epochs = from_epoch + additional_epochs
@@ -314,6 +331,7 @@ def run_training_process(
     config_payload: dict[str, Any] | None = None,
     artifact_root: str = "",
     checkpoints_dir: str = "",
+    device: str = "cpu",
 ) -> None:
     result_queue = getattr(worker, "result_queue", None)
     stop_event = getattr(worker, "stop_event", None)
@@ -335,6 +353,7 @@ def run_training_process(
             snapshot_access=snapshot_access,
             artifact_root=Path(artifact_root),
             checkpoints_dir=Path(checkpoints_dir),
+            device=device,
         )
         if checkpoint:
             runner.log(

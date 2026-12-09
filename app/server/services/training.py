@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -346,8 +347,10 @@ class TrainingService:
         training_manager: TrainingManager,
         training_session: TrainingSession,
         training_job_runner: TrainingJobRunner,
+        devices: Callable[[], tuple[bool, tuple[str, ...]]],
     ) -> None:
         self.config = config
+        self.devices = devices
         self.snapshot_access = snapshot_access
         self.artifact_root = artifact_root
         self.checkpoints_dir = checkpoints_dir
@@ -698,6 +701,31 @@ class TrainingService:
         )
 
     # -------------------------------------------------------------------------
+    def resolve_device(self, use_gpu: bool, device_id: int) -> tuple[str, str | None]:
+        """Pick the training device from the verified environment.
+
+        CPU is always honoured. A GPU request falls back to the CPU, with a
+        notice for the user, when PyTorch cannot use CUDA; an unknown GPU index
+        is rejected.
+        """
+        if not use_gpu:
+            return "cpu", None
+        cuda_available, devices = self.devices()
+        if not cuda_available:
+            return "cpu", (
+                "GPU training was requested, but PyTorch cannot use CUDA on this "
+                "machine (see Settings > Deep learning); training runs on the CPU."
+            )
+        if device_id >= len(devices):
+            available = ", ".join(
+                f"{index}: {name}" for index, name in enumerate(devices)
+            )
+            raise ValueError(
+                f"GPU {device_id} does not exist; available CUDA devices: {available}."
+            )
+        return f"cuda:{device_id}", None
+
+    # -------------------------------------------------------------------------
     def start_training(self, config: TrainingConfigRequest) -> TrainingStartResponse:
         job_config = self.config
         state = self.training_manager.state.snapshot()
@@ -721,6 +749,10 @@ class TrainingService:
             if field not in config.model_fields_set:
                 configuration[field] = getattr(configured_defaults, field)
         configuration["dataset_label"] = resolved_label
+        device, device_notice = self.resolve_device(
+            bool(configuration.get("use_device_GPU", True)),
+            int(configuration.get("device_ID", 0)),
+        )
         poll_interval = job_config.application.jobs.polling_interval
         configuration["polling_interval"] = poll_interval
 
@@ -750,6 +782,7 @@ class TrainingService:
             kwargs={
                 "process_kwargs": {
                     "configuration": configuration,
+                    "device": device,
                     "config_payload": job_config.model_dump(mode="json"),
                     "stop_timeout_seconds": max(5.0, poll_interval),
                 },
@@ -764,6 +797,8 @@ class TrainingService:
             current_epoch=0,
             message="Starting training session",
         )
+        if device_notice:
+            self.training_manager.state.add_log(device_notice)
         state_snapshot = self.training_manager.state.snapshot()
         self.job_manager.update_result(
             job_id,
@@ -778,7 +813,16 @@ class TrainingService:
         return TrainingStartResponse(
             status="started",
             session_id=job_id,
-            message=f"Training started with {config.epochs} epochs. Session: {job_id}",
+            message=" ".join(
+                filter(
+                    None,
+                    (
+                        f"Training started on {device} with {config.epochs} epochs. "
+                        f"Session: {job_id}",
+                        device_notice,
+                    ),
+                )
+            ),
             poll_interval=poll_interval,
         )
 
@@ -807,10 +851,14 @@ class TrainingService:
                 request.checkpoint_name
             )
         )
-        _, _, session = (
+        checkpoint_configuration, _, session = (
             self.training_manager.model_serializer.load_training_configuration(
                 checkpoint_path
             )
+        )
+        device, device_notice = self.resolve_device(
+            bool(checkpoint_configuration.get("use_device_GPU", True)),
+            int(checkpoint_configuration.get("device_ID", 0)),
         )
 
         from_epoch = 0
@@ -829,6 +877,7 @@ class TrainingService:
             kwargs={
                 "process_kwargs": {
                     "configuration": None,
+                    "device": device,
                     "checkpoint": request.checkpoint_name,
                     "additional_epochs": request.additional_epochs,
                     "config_payload": self.config.model_dump(mode="json"),
@@ -847,6 +896,8 @@ class TrainingService:
             history=history_entries,
             metrics=last_metrics,
         )
+        if device_notice:
+            self.training_manager.state.add_log(device_notice)
         state_snapshot = self.training_manager.state.snapshot()
         self.job_manager.update_result(
             job_id,
@@ -863,9 +914,15 @@ class TrainingService:
         return TrainingStartResponse(
             status="started",
             session_id=job_id,
-            message=(
-                f"Resuming training from {request.checkpoint_name} "
-                f"with {request.additional_epochs} epochs. Session: {job_id}"
+            message=" ".join(
+                filter(
+                    None,
+                    (
+                        f"Resuming training from {request.checkpoint_name} on {device} "
+                        f"with {request.additional_epochs} epochs. Session: {job_id}",
+                        device_notice,
+                    ),
+                )
             ),
             poll_interval=poll_interval,
         )

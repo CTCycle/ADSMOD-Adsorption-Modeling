@@ -3,19 +3,36 @@
 
 export type DeepLearningStatusName = 'not_installed' | 'installing' | 'verifying' | 'installed' | 'failed' | 'incompatible';
 export type DeepLearningAction = 'install' | 'uninstall' | 'repair';
+export type DeepLearningControl = DeepLearningAction | 'verify' | 'cancel';
+export type DeepLearningOperationStatus = 'running' | 'succeeded' | 'failed' | 'cancelled' | 'interrupted';
 
 export interface DeepLearningError { code: string; summary: string; hint: string; }
 
+export interface DeepLearningActionState { allowed: boolean; reason: string | null; }
+
 export interface DeepLearningOperation {
     id: string;
-    kind: DeepLearningAction;
-    status: 'running' | 'succeeded' | 'failed';
-    phase: string | null;
+    action: DeepLearningAction;
+    status: DeepLearningOperationStatus;
+    phase: string;
+    progress: number | null;
+    last_line: string | null;
     started_at: string;
     finished_at: string | null;
     error: DeepLearningError | null;
     warnings: string[];
-    restart_healthy: boolean | null;
+    log_path: string;
+}
+
+export interface DeepLearningVerification {
+    running: boolean;
+    started_at: string | null;
+    completed_at: string | null;
+    current: boolean;
+    ok: boolean | null;
+    error: string | null;
+    cuda_available: boolean | null;
+    cuda_error: string | null;
 }
 
 export interface DeepLearningEnvironment {
@@ -24,23 +41,24 @@ export interface DeepLearningEnvironment {
     torch_version: string | null;
     keras_version: string | null;
     scikit_learn_version: string | null;
-    cuda_runtime: string | null;
+    torch_cuda: string | null;
+    driver_cuda: string | null;
+    driver_version: string | null;
     cuda_available: boolean | null;
     devices: string[];
     gpu_names: string[];
-    driver_version: string | null;
-    driver_cuda_level: string | null;
 }
 
 export interface DeepLearningStatus {
     status: DeepLearningStatusName;
     available: boolean;
     reason: string | null;
+    restart_required: boolean;
     warnings: string[];
-    environment: DeepLearningEnvironment;
+    actions: Record<DeepLearningControl, DeepLearningActionState>;
     operation: DeepLearningOperation | null;
-    last_validated_at: string | null;
-    log_path: string;
+    verification: DeepLearningVerification | null;
+    environment: DeepLearningEnvironment;
 }
 
 export interface DeepLearningCheck { name: string; status: 'ok' | 'warning' | 'blocked'; detail: string; }
@@ -52,5 +70,6 @@ export interface DeepLearningPlan {
     packages: string[];
     download_bytes: number | null;
     download_estimated: boolean;
-    requires_restart: boolean;
 }
+
+export interface DeepLearningLog { path: string | null; lines: string[]; }

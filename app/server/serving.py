@@ -183,10 +183,6 @@ def run_server() -> int:
         ),
         application,
     )
-    # Same graceful path as Ctrl+C: the lifespan stops jobs and the database.
-    application.state.request_shutdown = lambda: server.request_exit(
-        "dependency installer"
-    )
     # Kept referenced while the server runs, or the callback would be collected.
     console_callback = install_console_close_handler(server)
     try:

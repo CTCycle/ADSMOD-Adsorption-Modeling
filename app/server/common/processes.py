@@ -7,16 +7,24 @@ from __future__ import annotations
 
 import ctypes
 import os
+import subprocess
 import sys
-from collections.abc import Callable
+import threading
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
 
 import psutil
 
 from server.common.utils.logger import logger
 
 JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS = 9
-JOB_OBJECT_LIMIT_BREAKAWAY_OK = 0x0800
 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
+# Supervised helpers get no console, so a console Ctrl+C aimed at the backend
+# cannot interrupt them; the backend alone decides when they stop.
+NO_CONSOLE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+SUPERVISION_POLL_SECONDS = 0.2
 
 
 ###############################################################################
@@ -52,10 +60,80 @@ def _apply(processes: list[psutil.Process], action: Callable[..., None]) -> None
 
 
 ###############################################################################
+@dataclass
+class SupervisedResult:
+    returncode: int | None
+    stopped: bool = False
+    timed_out: bool = False
+
+
+###############################################################################
+def run_supervised(
+    command: list[str],
+    *,
+    cwd: Path,
+    env: Mapping[str, str],
+    timeout: float,
+    should_stop: Callable[[], bool],
+    on_line: Callable[[str], None],
+    on_start: Callable[[int | None], None] | None = None,
+) -> SupervisedResult:
+    """Run a console-less command, streaming its output line by line.
+
+    The whole process tree is terminated when ``should_stop`` turns true or the
+    timeout expires; the result says which of the two ended it.
+    """
+    process = subprocess.Popen(  # noqa: S603
+        command,
+        cwd=cwd,
+        env=dict(env),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        creationflags=NO_CONSOLE,
+    )
+    if on_start is not None:
+        on_start(process.pid)
+
+    def pump() -> None:
+        assert process.stdout is not None
+        for line in process.stdout:
+            on_line(line.rstrip())
+
+    reader = threading.Thread(target=pump, name="adsmod-process-output", daemon=True)
+    reader.start()
+    result = SupervisedResult(returncode=None)
+    deadline = time.monotonic() + timeout
+    try:
+        while process.poll() is None:
+            if should_stop() or time.monotonic() > deadline:
+                result.timed_out = not should_stop()
+                terminate_tree(process.pid)
+                break
+            time.sleep(SUPERVISION_POLL_SECONDS)
+        result.returncode = process.wait()
+        # A tree terminated from outside (shutdown, cancel) exits before the
+        # next poll; it was still stopped, not a failure of the command.
+        result.stopped = (
+            result.returncode != 0 and not result.timed_out and should_stop()
+        )
+    finally:
+        if process.poll() is None:
+            terminate_tree(process.pid)
+        reader.join(timeout=5)
+        if on_start is not None:
+            on_start(None)
+    return result
+
+
+###############################################################################
 def attach_kill_on_close_job() -> bool:
     """Put this process in a Windows job that kills every descendant when it exits.
 
-    Child processes (installers, probes, training workers) inherit the job, so
+    Child processes (dependency commands, probes, training workers) inherit the job, so
     none of them can outlive the backend even after a hard kill. Returns False
     where the job cannot be created or assigned; shutdown then relies on the
     explicit process-tree termination alone.
@@ -117,11 +195,7 @@ def attach_kill_on_close_job() -> bool:
         logger.debug("Job object unavailable (error %s).", ctypes.get_last_error())
         return False
     limits = ExtendedLimit()
-    # Breakaway stays allowed only so the detached dependency installer, which
-    # must outlive this process, can leave the job.
-    limits.BasicLimitInformation.LimitFlags = (
-        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK
-    )
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
     if not kernel32.SetInformationJobObject(
         handle,
         JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS,
@@ -136,4 +210,10 @@ def attach_kill_on_close_job() -> bool:
     return True
 
 
-__all__ = ["attach_kill_on_close_job", "terminate_tree"]
+__all__ = [
+    "NO_CONSOLE",
+    "SupervisedResult",
+    "attach_kill_on_close_job",
+    "run_supervised",
+    "terminate_tree",
+]

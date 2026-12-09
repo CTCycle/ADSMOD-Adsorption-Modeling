@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
@@ -38,10 +39,15 @@ class LazyMlContainer:
 
     # -------------------------------------------------------------------------
     def __init__(
-        self, config: AdsmodConfig, *, snapshot_access: TrainingDataAccess
+        self,
+        config: AdsmodConfig,
+        *,
+        snapshot_access: TrainingDataAccess,
+        devices: Callable[[], tuple[bool, tuple[str, ...]]],
     ) -> None:
         self.config = config
         self.snapshot_access = snapshot_access
+        self.devices = devices
         self.training_service = _LazyTrainingService(self)
         self._container: MlServiceContainer | None = None
         self._lock = threading.Lock()
@@ -59,7 +65,9 @@ class LazyMlContainer:
             if self._container is None:
                 module = import_module("server.services.ml_container")
                 self._container = module.MlServiceContainer(
-                    self.config, snapshot_access=self.snapshot_access
+                    self.config,
+                    snapshot_access=self.snapshot_access,
+                    devices=self.devices,
                 )
             return self._container
 

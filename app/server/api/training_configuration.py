@@ -42,9 +42,9 @@ def _numeric_constraints(model: type[Any]) -> dict[str, dict[str, int | float]]:
 
 ###############################################################################
 def _device_capabilities(manager: DeepLearningManager) -> RuntimeDeviceCapabilities:
-    # Read from the deep learning subprocess probe: importing torch here would
+    # Read from the deep learning verification probe: importing torch here would
     # keep ~600 MB resident in the API process for the rest of its lifetime.
-    # Training routes require a verified installation, so the probe has run.
+    # Before a verification exists this reports no CUDA device.
     cuda_available, devices = manager.devices()
     return RuntimeDeviceCapabilities(
         keras_backend="torch",

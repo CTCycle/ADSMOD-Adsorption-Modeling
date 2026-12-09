@@ -46,28 +46,28 @@ def register_ml_routes(
     prefix: str = "/api/v1",
     include_schema: bool = True,
 ) -> None:
-    """Register ML routes; each request is gated on a verified deep learning install.
+    """Register ML routes; only routes that start ML work need a verified install.
 
-    The routers only import ML packages lazily, so registering them is safe on
-    the lightweight profile.
+    Status, listing and stop routes stay reachable so running work can always
+    be observed and stopped. The routers only import ML packages lazily, so
+    registering them is safe on the lightweight profile.
     """
 
     from server.api.deep_learning import require_deep_learning
     from server.api.training import create_training_router
     from server.api.training_configuration import create_configuration_router
 
-    guard = [Depends(require_deep_learning)]
     app.include_router(
         create_configuration_router(),
         prefix=prefix,
         include_in_schema=include_schema,
-        dependencies=guard,
     )
     app.include_router(
-        create_training_router(container),
+        create_training_router(
+            container, start_dependencies=[Depends(require_deep_learning)]
+        ),
         prefix=prefix,
         include_in_schema=include_schema,
-        dependencies=guard,
     )
 
 

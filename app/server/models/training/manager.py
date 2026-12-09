@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import math
+import os
 from typing import Any
 
 from pathlib import Path
@@ -60,15 +61,19 @@ HISTORY_KEY_ALIASES = {
 
 
 ###############################################################################
-def run_training_process(*args: Any, **kwargs: Any) -> None:
+def run_training_process(*args: Any, device: str = "cpu", **kwargs: Any) -> None:
     """Spawn target for the training worker.
 
     The torch/keras training code lives in `process`, imported only inside the
     child process so the API process never loads the machine learning stack.
+    CPU training hides every GPU before torch loads, so it can never use one.
     """
+    if device == "cpu":
+        # "-1", not "": Windows drops empty variables, which would expose every GPU.
+        os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
     from server.models.training.process import run_training_process as run
 
-    run(*args, **kwargs)
+    run(*args, device=device, **kwargs)
 
 
 ###############################################################################

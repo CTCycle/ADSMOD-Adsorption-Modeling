@@ -82,7 +82,7 @@ const SETTINGS_TABS: ReadonlyArray<SettingsTabInfo> = [
 
                 <div class="settings-panel" role="tabpanel" id="settings-panel" [attr.aria-labelledby]="'settings-tab-' + activeTab" tabindex="0">
                     @if (activeTab === 'deep-learning') {
-                        <adsmod-deep-learning-settings [beforeStart]="flushBeforeDependencyChange" (capabilitiesChanged)="refreshCapabilities()" />
+                        <adsmod-deep-learning-settings (capabilitiesChanged)="refreshCapabilities()" />
                     } @else if (activeTab === 'database') {
                         @if (databaseError) { <div class="settings-message error" role="alert"><span>{{ databaseError }}</span> <button class="button secondary" type="button" (click)="loadDatabase()">Retry</button></div> }
                         @if (databaseSettings) { <div class="settings-message-row"><span class="settings-status-tag" [class.connected-tag]="databaseSettings.connected">{{ databaseSettings.connected ? 'Connected' : 'Unavailable' }}</span></div> }
@@ -380,9 +380,6 @@ export class SettingsPageComponent {
         if (!this.machineLearningAvailable && this.activeTab === 'training') this.selectTab('import');
         this.changeDetector.markForCheck();
     }
-
-    /** Saves pending edits before a dependency operation changes the environment. */
-    protected readonly flushBeforeDependencyChange = (): Promise<boolean> => this.flushPendingChanges();
 
     protected async loadDatabase(): Promise<void> {
         this.databaseLoading = true;

@@ -73,7 +73,7 @@ def test_factory_uses_single_backend_port(tmp_path: Path) -> None:
 def test_missing_deep_learning_packages_gate_training_but_keep_core(
     monkeypatch, tmp_path: Path
 ) -> None:  # type: ignore[no-untyped-def]
-    monkeypatch.setattr(DeepLearningManager, "_read_fingerprint", staticmethod(dict))
+    monkeypatch.setattr(DeepLearningManager, "scan_installed", lambda self: {})
     with TestClient(create_app(_temporary_config(str(tmp_path)))) as client:
         assert (
             client.get("/api/v1/deep-learning/status").json()["status"]
@@ -82,7 +82,7 @@ def test_missing_deep_learning_packages_gate_training_but_keep_core(
         features = client.get("/api/v1/system/capabilities").json()["features"]
         assert features["machine_learning"] is False
         assert features["training"] is False
-        gated = client.get("/api/v1/training/configuration")
+        gated = client.post("/api/v1/training/start", json={})
         assert gated.status_code == 503
         assert "Settings" in gated.json()["detail"]
         assert client.get("/api/v1/datasets").status_code == 200
@@ -92,17 +92,27 @@ def test_missing_deep_learning_packages_gate_training_but_keep_core(
 def test_broken_deep_learning_install_is_reported_as_failed(
     monkeypatch, tmp_path: Path, wait_for_deep_learning
 ) -> None:  # type: ignore[no-untyped-def]
+    locked = deep_learning_module.runner.load_lock_packages(
+        deep_learning_module.RUNNER_PATH.parents[1] / "uv.lock"
+    )
     installed = {
-        name: ("1.0", 1) for name in deep_learning_module.DEEP_LEARNING_PACKAGES
+        name: deep_learning_module.Installed(locked[name]["version"], 1, name)
+        for name in deep_learning_module.DEEP_LEARNING_PACKAGES
     }
-    monkeypatch.setattr(
-        DeepLearningManager, "_read_fingerprint", staticmethod(lambda: installed)
-    )
-    monkeypatch.setattr(
-        deep_learning_module.runner,
-        "run_probe",
-        lambda *args, **kwargs: {"ok": False, "error": "ImportError: DLL load failed"},
-    )
+
+    def scan(self: DeepLearningManager) -> dict[str, Any]:
+        return dict(installed)
+
+    def broken_probe(self: DeepLearningManager, task: Any, log: Any = None) -> dict:
+        return {
+            "fingerprint": self.fingerprint(self.scan_installed()),
+            "completed_at": "2026-01-01T00:00:00+00:00",
+            "ok": False,
+            "error": "ImportError: DLL load failed",
+        }
+
+    monkeypatch.setattr(DeepLearningManager, "scan_installed", scan)
+    monkeypatch.setattr(DeepLearningManager, "_probe", broken_probe)
     with TestClient(create_app(_temporary_config(str(tmp_path)))) as client:
         status = wait_for_deep_learning(client)
         assert status["status"] == "failed"
@@ -113,7 +123,8 @@ def test_broken_deep_learning_install_is_reported_as_failed(
             ]
             is False
         )
-        assert client.get("/api/v1/training/status").status_code == 503
+        assert client.get("/api/v1/training/status").status_code == 200
+        assert client.post("/api/v1/training/start", json={}).status_code == 503
 
 
 ###############################################################################

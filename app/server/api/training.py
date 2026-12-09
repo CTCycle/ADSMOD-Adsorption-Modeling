@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, HTTPException, Path, Query, status
 
@@ -37,9 +37,17 @@ if TYPE_CHECKING:
 ###############################################################################
 class TrainingEndpoint:
     # -------------------------------------------------------------------------
-    def __init__(self, router: APIRouter, service: TrainingService) -> None:
+    def __init__(
+        self,
+        router: APIRouter,
+        service: TrainingService,
+        *,
+        start_dependencies: list[Any] | None = None,
+    ) -> None:
         self.router = router
         self.service = service
+        # Applied only to routes that start ML work (dataset build, training).
+        self.start_dependencies = list(start_dependencies or [])
 
     # -------------------------------------------------------------------------
     def get_training_datasets(self) -> TrainingDatasetResponse:
@@ -289,6 +297,7 @@ class TrainingEndpoint:
             methods=["POST"],
             response_model=JobStartResponse,
             status_code=status.HTTP_200_OK,
+            dependencies=self.start_dependencies,
         )
         self.router.add_api_route(
             "/processed-datasets",
@@ -359,6 +368,7 @@ class TrainingEndpoint:
             methods=["POST"],
             response_model=TrainingStartResponse,
             status_code=status.HTTP_200_OK,
+            dependencies=self.start_dependencies,
         )
         self.router.add_api_route(
             "/resume",
@@ -366,6 +376,7 @@ class TrainingEndpoint:
             methods=["POST"],
             response_model=TrainingStartResponse,
             status_code=status.HTTP_200_OK,
+            dependencies=self.start_dependencies,
         )
         self.router.add_api_route(
             "/stop",
@@ -384,8 +395,14 @@ class TrainingEndpoint:
 
 
 ###############################################################################
-def create_training_router(container: LazyMlContainer) -> APIRouter:
+def create_training_router(
+    container: LazyMlContainer, *, start_dependencies: list[Any] | None = None
+) -> APIRouter:
     router = APIRouter(prefix="/training", tags=["training"])
-    endpoint = TrainingEndpoint(router=router, service=container.training_service)
+    endpoint = TrainingEndpoint(
+        router=router,
+        service=container.training_service,
+        start_dependencies=start_dependencies,
+    )
     endpoint.add_routes()
     return router

@@ -1,57 +1,133 @@
 // Copyright © 2023 Thomas Virdis
 // Licensed under the MIT License.
 
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { API_BASE_URL } from '../core/config/api-base-url';
-import type { DeepLearningAction, DeepLearningPlan, DeepLearningStatus } from '../models/deep-learning.model';
+import type { DeepLearningAction, DeepLearningLog, DeepLearningPlan, DeepLearningStatus } from '../models/deep-learning.model';
 import { extractErrorMessage, fetchWithTimeout, HTTP_TIMEOUT } from './http-timeout.service';
+import { fetchApplicationCapabilities } from './system.service';
+import { toErrorMessage } from '../shared/utils/error-message';
 
 const DEEP_LEARNING_URL = `${API_BASE_URL}/deep-learning`;
-const RESTART_POLL_MS = 3000;
-const RESTART_STOP_GRACE_MS = 90_000;
-const RESTART_TIMEOUT_MS = 45 * 60_000;
+const ACTIVE_POLL_MS = 1000;
+const IDLE_POLL_MS = 15_000;
+const RETRY_POLL_MS = 5000;
+/** The preflight runs uv and checks package files, so it may take a while. */
+const PLAN_TIMEOUT_MS = 120_000;
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}, timeout = HTTP_TIMEOUT): Promise<T> {
     const headers = new Headers(init.headers);
     if (init.body !== undefined) headers.set('Content-Type', 'application/json');
-    const response = await fetchWithTimeout(`${DEEP_LEARNING_URL}${path}`, { ...init, headers }, HTTP_TIMEOUT);
+    const response = await fetchWithTimeout(`${DEEP_LEARNING_URL}${path}`, { ...init, headers }, timeout);
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(extractErrorMessage(response, body));
     return body as T;
 }
 
-export const fetchDeepLearningStatus = (refresh = false): Promise<DeepLearningStatus> =>
-    request<DeepLearningStatus>(`/status${refresh ? '?refresh=true' : ''}`);
-
-export const fetchDeepLearningPlan = (action: DeepLearningAction): Promise<DeepLearningPlan> =>
-    request<DeepLearningPlan>(`/plan?action=${action}`);
-
-export const startDeepLearningOperation = (action: DeepLearningAction): Promise<{ operation_id: string; action: DeepLearningAction }> =>
-    request('/operations', { method: 'POST', body: JSON.stringify({ action, confirm: true }) });
-
-export const fetchDeepLearningLog = async (lines = 80): Promise<string[]> =>
-    (await request<{ lines: string[] }>(`/log?lines=${lines}`)).lines;
-
-const isBackendLive = async (): Promise<boolean> => {
-    try {
-        return (await fetchWithTimeout('/health/live', { method: 'GET', cache: 'no-store' }, 2500)).ok;
-    } catch {
-        return false;
-    }
-};
+/** True while an operation or a verification is running on the backend. */
+export const isDeepLearningBusy = (status: DeepLearningStatus | null): boolean =>
+    status?.operation?.status === 'running' || status?.verification?.running === true;
 
 /**
- * Resolves once the backend has gone away and come back (the managed restart).
- * If it never goes away within the grace period the caller still reloads, which
- * surfaces the real status (for example a rejected operation).
+ * Application-wide deep learning state. One polling loop follows the backend:
+ * fast while an operation or verification runs (whichever page is open), slow
+ * while something watches it, and not at all otherwise. Every value comes
+ * from the backend; nothing is assumed optimistically.
  */
-export async function waitForBackendRestart(sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))): Promise<void> {
-    const started = Date.now();
-    let wentDown = false;
-    while (Date.now() - started < RESTART_TIMEOUT_MS) {
-        const live = await isBackendLive();
-        if (!live) wentDown = true;
-        else if (wentDown) return;
-        else if (Date.now() - started > RESTART_STOP_GRACE_MS) return;
-        await sleep(RESTART_POLL_MS);
+@Injectable({ providedIn: 'root' })
+export class DeepLearningService {
+    readonly status = signal<DeepLearningStatus | null>(null);
+    readonly error = signal('');
+    readonly busy = computed(() => isDeepLearningBusy(this.status()));
+    /** Increments each time capabilities were refreshed after work ended. */
+    readonly capabilitiesVersion = signal(0);
+
+    private watchers = 0;
+    private timer: ReturnType<typeof setTimeout> | null = null;
+    private inFlight: Promise<void> | null = null;
+
+    constructor() {
+        inject(DestroyRef).onDestroy(() => this.clearTimer());
+    }
+
+    /** Keep the status fresh until the returned function is called. */
+    watch(): () => void {
+        this.watchers += 1;
+        void this.refresh();
+        let stopped = false;
+        return () => {
+            if (stopped) return;
+            stopped = true;
+            this.watchers -= 1;
+            if (this.watchers === 0 && !this.busy()) this.clearTimer();
+        };
+    }
+
+    refresh(): Promise<void> {
+        this.inFlight ??= this.load().finally(() => {
+            this.inFlight = null;
+            this.schedule();
+        });
+        return this.inFlight;
+    }
+
+    plan(action: DeepLearningAction): Promise<DeepLearningPlan> {
+        return request<DeepLearningPlan>(`/plan?action=${action}`, {}, PLAN_TIMEOUT_MS);
+    }
+
+    async start(action: DeepLearningAction): Promise<void> {
+        try {
+            await request('/operations', { method: 'POST', body: JSON.stringify({ action }) }, PLAN_TIMEOUT_MS);
+        } finally {
+            await this.refresh();
+        }
+    }
+
+    async verify(): Promise<void> {
+        try {
+            this.status.set(await request<DeepLearningStatus>('/verify', { method: 'POST' }));
+        } finally {
+            await this.refresh();
+        }
+    }
+
+    async cancel(): Promise<void> {
+        try {
+            this.status.set(await request<DeepLearningStatus>('/cancel', { method: 'POST' }));
+        } finally {
+            await this.refresh();
+        }
+    }
+
+    log(lines = 400): Promise<DeepLearningLog> {
+        return request<DeepLearningLog>(`/log?lines=${lines}`);
+    }
+
+    private async load(): Promise<void> {
+        const wasBusy = this.busy();
+        try {
+            this.status.set(await request<DeepLearningStatus>('/status'));
+            this.error.set('');
+        } catch (error) {
+            this.error.set(toErrorMessage(error, 'Deep learning status could not be loaded.'));
+            return;
+        }
+        if (wasBusy && !this.busy()) {
+            // Work ended: what the rest of the application may offer can change.
+            await fetchApplicationCapabilities(true);
+            this.capabilitiesVersion.update((value) => value + 1);
+        }
+    }
+
+    private schedule(): void {
+        this.clearTimer();
+        if (!this.busy() && this.watchers === 0) return;
+        const delay = this.error() ? RETRY_POLL_MS : this.busy() ? ACTIVE_POLL_MS : IDLE_POLL_MS;
+        this.timer = setTimeout(() => void this.refresh(), delay);
+    }
+
+    private clearTimer(): void {
+        if (this.timer !== null) clearTimeout(this.timer);
+        this.timer = null;
     }
 }

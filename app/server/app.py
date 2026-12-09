@@ -199,11 +199,13 @@ def _build_system_router() -> APIRouter:
 
 ###############################################################################
 def _register_ml(application: FastAPI, runtime: ApplicationRuntime) -> None:
-    # Routes are always mounted but gated per request on the verified deep
-    # learning installation; the ML packages load on the first training call.
+    # Routes are always mounted; only those that start work are gated on the
+    # verified deep learning installation.
     configure_environment()
     ml_container = LazyMlContainer(
-        runtime.config, snapshot_access=runtime.training_data
+        runtime.config,
+        snapshot_access=runtime.training_data,
+        devices=runtime.deep_learning.devices,
     )
     register_ml_routes(application, ml_container, prefix="/api/v1")
     runtime.ml_container = ml_container
@@ -267,6 +269,13 @@ async def shutdown_application(application: FastAPI) -> None:
                 remaining() + 2.0,
             )
             for manager in managers
+        ),
+        _run_shutdown_step(
+            "deep learning operation",
+            asyncio.to_thread(
+                state.deep_learning.shutdown, SHUTDOWN_STEP_TIMEOUT_SECONDS
+            ),
+            SHUTDOWN_STEP_TIMEOUT_SECONDS + 1.0,
         ),
     )
     if state.runtime.database_ready:
@@ -379,8 +388,7 @@ def create_app(
     store = settings_store or ApplicationSettingsStore(container.database)
 
     def is_busy() -> bool:
-        if container.job_manager.is_job_running():
-            return True
+        # Dataset builds and training are the only jobs that use the ML stack.
         ml_jobs = (
             runtime.ml_container.job_manager
             if runtime.ml_container is not None
@@ -412,7 +420,6 @@ def create_app(
     application.state.core_container = container
     application.state.runtime = runtime
     application.state.deep_learning = runtime.deep_learning
-    application.state.request_shutdown = None
     application.state.system_sampler = SystemStatusSampler()
     application.state.settings_store = store
     application.state.settings_update_lock = asyncio.Lock()

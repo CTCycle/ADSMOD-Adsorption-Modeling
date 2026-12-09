@@ -54,6 +54,10 @@ $BackendDependencyStateFile = Join-Path $VenvDir ".adsmod-dependency-state.json"
 $FrontendDependencyStateFile = Join-Path $ClientDir "node_modules\.adsmod-dependency-state.json"
 $FrontendBuildStateFile = Join-Path $ClientDir "dist\.adsmod-build-state.json"
 $DependencyStateSchemaVersion = 1
+# Shared with ADSMOD's deep learning operations (Settings > Deep learning) so the
+# two never change the backend environment at the same time.
+$DependencyLockPath = Join-Path $RuntimesDir "dependencies.lock"
+$DependencyLockWaitSeconds = 15
 $BuildStateSchemaVersion = 1
 
 $PythonArchive = "python-$PythonVersion-embed-amd64.zip"
@@ -730,6 +734,32 @@ function Test-FrontendBuildCurrent {
     }
 }
 
+function Enter-DependencyLock {
+    # Exclusive open: fails while ADSMOD (or another launcher) holds the lock.
+    # The OS releases it when its holder exits, so a stale file never blocks.
+    $deadline = (Get-Date).AddSeconds($DependencyLockWaitSeconds)
+    while ($true) {
+        try {
+            New-Item -ItemType Directory -Path (Split-Path -Parent $DependencyLockPath) -Force | Out-Null
+            $stream = [System.IO.File]::Open($DependencyLockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+            $record = [System.Text.Encoding]::UTF8.GetBytes((@{ pid = $PID; owner = 'ADSMOD launcher'; since = (Get-Date).ToString('o') } | ConvertTo-Json -Compress))
+            $stream.SetLength(0)
+            $stream.Write($record, 0, $record.Length)
+            $stream.Flush()
+            return $stream
+        } catch [System.IO.IOException] {
+            if ((Get-Date) -ge $deadline) {
+                throw "Python dependencies are being changed by ADSMOD (Settings > Deep learning) or another launcher. Wait for that operation to finish or cancel it, then retry."
+            }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+}
+
+function Exit-DependencyLock([System.IO.FileStream]$Stream) {
+    if ($null -ne $Stream) { $Stream.Dispose() }
+}
+
 function Sync-BackendDependencies {
     param(
         [switch]$RuntimesReady,
@@ -739,6 +769,16 @@ function Sync-BackendDependencies {
         Initialize-Runtimes
         Set-RuntimeEnvironment
     }
+    $dependencyLock = Enter-DependencyLock
+    try {
+        Sync-BackendEnvironment -InstallationType $InstallationType
+    } finally {
+        Exit-DependencyLock $dependencyLock
+    }
+}
+
+function Sync-BackendEnvironment {
+    param([ValidateSet('Standard', 'Development')][string]$InstallationType = 'Standard')
     $venvNeedsRebuild = -not (Test-Path -LiteralPath $VenvPython)
     if (-not $venvNeedsRebuild) {
         try {

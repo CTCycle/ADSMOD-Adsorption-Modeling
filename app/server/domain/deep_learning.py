@@ -11,6 +11,9 @@ DeepLearningStatusName = Literal[
     "not_installed", "installing", "verifying", "installed", "failed", "incompatible"
 ]
 DeepLearningAction = Literal["install", "uninstall", "repair"]
+DeepLearningOperationStatus = Literal[
+    "running", "succeeded", "failed", "cancelled", "interrupted"
+]
 
 
 ###############################################################################
@@ -21,16 +24,45 @@ class DeepLearningError(BaseModel):
 
 
 ###############################################################################
+class DeepLearningActionState(BaseModel):
+    allowed: bool
+    reason: str | None = None
+
+
+###############################################################################
+class DeepLearningActions(BaseModel):
+    install: DeepLearningActionState
+    repair: DeepLearningActionState
+    uninstall: DeepLearningActionState
+    verify: DeepLearningActionState
+    cancel: DeepLearningActionState
+
+
+###############################################################################
 class DeepLearningOperation(BaseModel):
     id: str
-    kind: DeepLearningAction
-    status: Literal["running", "succeeded", "failed"]
-    phase: str | None = None
+    action: DeepLearningAction
+    status: DeepLearningOperationStatus
+    phase: str
+    progress: float | None = None
+    last_line: str | None = None
     started_at: str
     finished_at: str | None = None
     error: DeepLearningError | None = None
     warnings: list[str] = Field(default_factory=list)
-    restart_healthy: bool | None = None
+    log_path: str
+
+
+###############################################################################
+class DeepLearningVerification(BaseModel):
+    running: bool
+    started_at: str | None = None
+    completed_at: str | None = None
+    current: bool = False
+    ok: bool | None = None
+    error: str | None = None
+    cuda_available: bool | None = None
+    cuda_error: str | None = None
 
 
 ###############################################################################
@@ -40,12 +72,12 @@ class DeepLearningEnvironment(BaseModel):
     torch_version: str | None = None
     keras_version: str | None = None
     scikit_learn_version: str | None = None
-    cuda_runtime: str | None = None
+    torch_cuda: str | None = None
+    driver_cuda: str | None = None
+    driver_version: str | None = None
     cuda_available: bool | None = None
     devices: list[str] = Field(default_factory=list)
     gpu_names: list[str] = Field(default_factory=list)
-    driver_version: str | None = None
-    driver_cuda_level: str | None = None
 
 
 ###############################################################################
@@ -53,11 +85,12 @@ class DeepLearningStatusResponse(BaseModel):
     status: DeepLearningStatusName
     available: bool
     reason: str | None = None
+    restart_required: bool
     warnings: list[str] = Field(default_factory=list)
-    environment: DeepLearningEnvironment
+    actions: DeepLearningActions
     operation: DeepLearningOperation | None = None
-    last_validated_at: str | None = None
-    log_path: str
+    verification: DeepLearningVerification | None = None
+    environment: DeepLearningEnvironment
 
 
 ###############################################################################
@@ -75,13 +108,11 @@ class DeepLearningPlanResponse(BaseModel):
     packages: list[str]
     download_bytes: int | None = None
     download_estimated: bool = False
-    requires_restart: bool = True
 
 
 ###############################################################################
 class DeepLearningOperationRequest(BaseModel):
     action: DeepLearningAction
-    confirm: bool = False
 
 
 ###############################################################################
@@ -92,11 +123,14 @@ class DeepLearningOperationAccepted(BaseModel):
 
 ###############################################################################
 class DeepLearningLogResponse(BaseModel):
+    path: str | None = None
     lines: list[str]
 
 
 __all__ = [
     "DeepLearningAction",
+    "DeepLearningActionState",
+    "DeepLearningActions",
     "DeepLearningCheck",
     "DeepLearningEnvironment",
     "DeepLearningError",
@@ -104,7 +138,9 @@ __all__ = [
     "DeepLearningOperation",
     "DeepLearningOperationAccepted",
     "DeepLearningOperationRequest",
+    "DeepLearningOperationStatus",
     "DeepLearningPlanResponse",
     "DeepLearningStatusName",
     "DeepLearningStatusResponse",
+    "DeepLearningVerification",
 ]

@@ -302,18 +302,6 @@
         ],
         "summary": "Get Status",
         "operationId": "get_status_api_v1_deep_learning_status_get",
-        "parameters": [
-          {
-            "name": "refresh",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Refresh"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -321,16 +309,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DeepLearningStatusResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -426,6 +404,48 @@
         }
       }
     },
+    "/api/v1/deep-learning/verify": {
+      "post": {
+        "tags": [
+          "deep-learning"
+        ],
+        "summary": "Start Verification",
+        "operationId": "start_verification_api_v1_deep_learning_verify_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeepLearningStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/deep-learning/cancel": {
+      "post": {
+        "tags": [
+          "deep-learning"
+        ],
+        "summary": "Cancel",
+        "operationId": "cancel_api_v1_deep_learning_cancel_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeepLearningStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/deep-learning/log": {
       "get": {
         "tags": [
@@ -440,9 +460,9 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "maximum": 500,
+              "maximum": 2000,
               "minimum": 1,
-              "default": 80,
+              "default": 200,
               "title": "Lines"
             }
           }
@@ -6337,6 +6357,58 @@
         ],
         "title": "DatasetUsage"
       },
+      "DeepLearningActionState": {
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "title": "Allowed"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allowed"
+        ],
+        "title": "DeepLearningActionState"
+      },
+      "DeepLearningActions": {
+        "properties": {
+          "install": {
+            "$ref": "#/components/schemas/DeepLearningActionState"
+          },
+          "repair": {
+            "$ref": "#/components/schemas/DeepLearningActionState"
+          },
+          "uninstall": {
+            "$ref": "#/components/schemas/DeepLearningActionState"
+          },
+          "verify": {
+            "$ref": "#/components/schemas/DeepLearningActionState"
+          },
+          "cancel": {
+            "$ref": "#/components/schemas/DeepLearningActionState"
+          }
+        },
+        "type": "object",
+        "required": [
+          "install",
+          "repair",
+          "uninstall",
+          "verify",
+          "cancel"
+        ],
+        "title": "DeepLearningActions"
+      },
       "DeepLearningCheck": {
         "properties": {
           "name": {
@@ -6408,7 +6480,7 @@
             ],
             "title": "Scikit Learn Version"
           },
-          "cuda_runtime": {
+          "torch_cuda": {
             "anyOf": [
               {
                 "type": "string"
@@ -6417,7 +6489,29 @@
                 "type": "null"
               }
             ],
-            "title": "Cuda Runtime"
+            "title": "Torch Cuda"
+          },
+          "driver_cuda": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver Cuda"
+          },
+          "driver_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver Version"
           },
           "cuda_available": {
             "anyOf": [
@@ -6443,28 +6537,6 @@
             },
             "type": "array",
             "title": "Gpu Names"
-          },
-          "driver_version": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Driver Version"
-          },
-          "driver_cuda_level": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Driver Cuda Level"
           }
         },
         "type": "object",
@@ -6499,6 +6571,17 @@
       },
       "DeepLearningLogResponse": {
         "properties": {
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
           "lines": {
             "items": {
               "type": "string"
@@ -6519,25 +6602,42 @@
             "type": "string",
             "title": "Id"
           },
-          "kind": {
+          "action": {
             "type": "string",
             "enum": [
               "install",
               "uninstall",
               "repair"
             ],
-            "title": "Kind"
+            "title": "Action"
           },
           "status": {
             "type": "string",
             "enum": [
               "running",
               "succeeded",
-              "failed"
+              "failed",
+              "cancelled",
+              "interrupted"
             ],
             "title": "Status"
           },
           "phase": {
+            "type": "string",
+            "title": "Phase"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "last_line": {
             "anyOf": [
               {
                 "type": "string"
@@ -6546,7 +6646,7 @@
                 "type": "null"
               }
             ],
-            "title": "Phase"
+            "title": "Last Line"
           },
           "started_at": {
             "type": "string",
@@ -6580,24 +6680,19 @@
             "type": "array",
             "title": "Warnings"
           },
-          "restart_healthy": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Restart Healthy"
+          "log_path": {
+            "type": "string",
+            "title": "Log Path"
           }
         },
         "type": "object",
         "required": [
           "id",
-          "kind",
+          "action",
           "status",
-          "started_at"
+          "phase",
+          "started_at",
+          "log_path"
         ],
         "title": "DeepLearningOperation"
       },
@@ -6634,11 +6729,6 @@
               "repair"
             ],
             "title": "Action"
-          },
-          "confirm": {
-            "type": "boolean",
-            "title": "Confirm",
-            "default": false
           }
         },
         "type": "object",
@@ -6691,11 +6781,6 @@
             "type": "boolean",
             "title": "Download Estimated",
             "default": false
-          },
-          "requires_restart": {
-            "type": "boolean",
-            "title": "Requires Restart",
-            "default": true
           }
         },
         "type": "object",
@@ -6736,6 +6821,10 @@
             ],
             "title": "Reason"
           },
+          "restart_required": {
+            "type": "boolean",
+            "title": "Restart Required"
+          },
           "warnings": {
             "items": {
               "type": "string"
@@ -6743,8 +6832,8 @@
             "type": "array",
             "title": "Warnings"
           },
-          "environment": {
-            "$ref": "#/components/schemas/DeepLearningEnvironment"
+          "actions": {
+            "$ref": "#/components/schemas/DeepLearningActions"
           },
           "operation": {
             "anyOf": [
@@ -6756,7 +6845,37 @@
               }
             ]
           },
-          "last_validated_at": {
+          "verification": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeepLearningVerification"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "environment": {
+            "$ref": "#/components/schemas/DeepLearningEnvironment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "available",
+          "restart_required",
+          "actions",
+          "environment"
+        ],
+        "title": "DeepLearningStatusResponse"
+      },
+      "DeepLearningVerification": {
+        "properties": {
+          "running": {
+            "type": "boolean",
+            "title": "Running"
+          },
+          "started_at": {
             "anyOf": [
               {
                 "type": "string"
@@ -6765,21 +6884,74 @@
                 "type": "null"
               }
             ],
-            "title": "Last Validated At"
+            "title": "Started At"
           },
-          "log_path": {
-            "type": "string",
-            "title": "Log Path"
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "current": {
+            "type": "boolean",
+            "title": "Current",
+            "default": false
+          },
+          "ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ok"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "cuda_available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cuda Available"
+          },
+          "cuda_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cuda Error"
           }
         },
         "type": "object",
         "required": [
-          "status",
-          "available",
-          "environment",
-          "log_path"
+          "running"
         ],
-        "title": "DeepLearningStatusResponse"
+        "title": "DeepLearningVerification"
       },
       "DisplayUnitCapabilities": {
         "properties": {

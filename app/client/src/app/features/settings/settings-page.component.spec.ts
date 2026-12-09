@@ -55,22 +55,40 @@ function capabilitiesResponse(): Response {
     });
 }
 
+type DeepLearningScenario = 'idle' | 'running' | 'failed-repair';
+let deepLearningScenario: DeepLearningScenario = 'idle';
+
 function deepLearningStatusResponse(): Response {
+    const allowed = { allowed: true, reason: null };
+    const refused = (reason: string) => ({ allowed: false, reason });
+    const running = deepLearningScenario === 'running';
+    const installed = machineLearning && !running;
+    const operation = running
+        ? { id: 'abc', action: 'install', status: 'running', phase: 'downloading', progress: 42, last_line: 'Downloading torch (2.4GiB)', started_at: '2026-12-09T10:00:00+00:00', finished_at: null, error: null, warnings: [], log_path: 'C:/data/deep_learning/logs/op.log' }
+        : deepLearningScenario === 'failed-repair'
+            ? { id: 'def', action: 'repair', status: 'failed', phase: 'downloading', progress: null, last_line: null, started_at: '2026-12-09T10:00:00+00:00', finished_at: '2026-12-09T10:01:00+00:00', error: { code: 'network', summary: 'uv exited with code 2: error sending request', hint: 'Check the internet connection. The previous environment was restored.' }, warnings: [], log_path: 'C:/data/deep_learning/logs/op.log' }
+            : null;
     return json({
-        status: machineLearning ? 'installed' : 'not_installed',
-        available: machineLearning,
-        reason: null,
+        status: running ? 'installing' : installed ? 'installed' : 'not_installed',
+        available: installed,
+        reason: running ? 'Install is running.' : null,
+        restart_required: false,
         warnings: [],
+        actions: {
+            install: running || installed ? refused('Not now.') : allowed,
+            repair: installed ? allowed : refused('Nothing to repair; use Install.'),
+            uninstall: installed ? allowed : refused('Nothing to uninstall.'),
+            verify: installed ? allowed : refused('Install the packages first.'),
+            cancel: running ? allowed : refused('Nothing is running.'),
+        },
+        operation,
+        verification: null,
         environment: {
             python_version: '3.14.7', platform: 'win32/AMD64',
-            torch_version: machineLearning ? '2.10.0+cu130' : null, keras_version: machineLearning ? '3.13.1' : null,
-            scikit_learn_version: machineLearning ? '1.8.0' : null, cuda_runtime: machineLearning ? '13.0' : null,
-            cuda_available: machineLearning ? true : null, devices: [], gpu_names: ['NVIDIA Test GPU'],
-            driver_version: '610.88', driver_cuda_level: '13.2',
+            torch_version: installed ? '2.10.0+cu130' : null, keras_version: installed ? '3.13.1' : null,
+            scikit_learn_version: installed ? '1.8.0' : null, torch_cuda: installed ? '13.0' : null, driver_cuda: '13.2',
+            driver_version: '610.88', cuda_available: installed ? true : null, devices: [], gpu_names: ['NVIDIA Test GPU'],
         },
-        operation: null,
-        last_validated_at: null,
-        log_path: 'C:/data/deep_learning/install.log',
     });
 }
 
@@ -111,20 +129,23 @@ describe('SettingsPageComponent automatic persistence', () => {
     beforeEach(async () => {
         persistedSettings = structuredClone(defaults);
         machineLearning = true;
+        deepLearningScenario = 'idle';
         fetchMock.mockReset().mockImplementation(async (input, init) => {
             const url = String(input);
             if (url.endsWith('/system/capabilities')) return capabilitiesResponse();
-            // The restart poll waits forever, like a backend that is shutting down.
-            if (url.endsWith('/health/live')) return new Promise<Response>(() => undefined);
             if (url.includes('/deep-learning/status')) return deepLearningStatusResponse();
+            if (url.includes('/deep-learning/log')) return json({ path: 'C:/data/deep_learning/logs/op.log', lines: ['Downloading torch (2.4GiB)'] });
             if (url.includes('/deep-learning/plan')) {
                 return json({
-                    action: 'install', allowed: true, requires_restart: true,
+                    action: 'install', allowed: true,
                     checks: [{ name: 'Disk space', status: 'ok', detail: '400.0 GB free' }],
                     packages: ['torch', 'keras'], download_bytes: 3_000_000_000, download_estimated: true,
                 });
             }
-            if (url.includes('/deep-learning/operations')) return json({ operation_id: 'abc', action: 'install' }, 202);
+            if (url.includes('/deep-learning/operations')) {
+                deepLearningScenario = 'running';
+                return json({ operation_id: 'abc', action: 'install' }, 202);
+            }
             if (url.endsWith('/database/switch')) {
                 return { ok: false, status: 503, json: async () => ({ detail: 'Database switch failed.' }) } as Response;
             }
@@ -474,32 +495,63 @@ describe('SettingsPageComponent automatic persistence', () => {
         expect(fixture.nativeElement.querySelector('#settings-tab-deep-learning')).not.toBeNull();
     });
 
-    it('requires an explicit confirmation before closing ADSMOD to install deep learning', async () => {
-        machineLearning = false;
+    async function openDeepLearning(expected: string) {
         const fixture = await createPage();
         (fixture.nativeElement.querySelector('#settings-tab-deep-learning') as HTMLButtonElement).click();
         await vi.waitFor(() => {
             fixture.detectChanges();
-            expect(fixture.nativeElement.textContent).toContain('Not installed');
+            expect(fixture.nativeElement.querySelector('[data-testid="dl-indicator"]')?.textContent).toContain(expected);
         });
         const button = (label: string) =>
-            Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button')).find((item) => item.textContent?.trim().startsWith(label));
+            Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.settings-action-buttons button')).find((item) => item.textContent?.trim() === label);
+        return { fixture, button };
+    }
+
+    it('enables only the operations the backend allows', async () => {
+        machineLearning = false;
+        const { button } = await openDeepLearning('Not installed');
+        expect(button('Install')?.disabled).toBe(false);
+        expect(button('Repair')?.disabled).toBe(true);
+        expect(button('Uninstall')?.disabled).toBe(true);
+        expect(button('Verify')?.disabled).toBe(true);
+        expect(button('Repair')?.title).toContain('Nothing to repair');
+        expect(button('Cancel')).toBeUndefined();
+    });
+
+    it('confirms the preflight plan, then follows the running install without closing ADSMOD', async () => {
+        machineLearning = false;
+        const { fixture, button } = await openDeepLearning('Not installed');
+        const operationCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/deep-learning/operations'));
         button('Install')?.click();
         await vi.waitFor(() => {
             fixture.detectChanges();
-            expect(button('Close ADSMOD and install')).toBeDefined();
+            expect(button('Confirm install')).toBeDefined();
         });
-        const operationCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/deep-learning/operations'));
         expect(operationCalls()).toHaveLength(0);
-        expect(fixture.nativeElement.textContent).toContain('restart automatically');
+        expect(fixture.nativeElement.textContent).toContain('Disk space');
+        expect(fixture.nativeElement.textContent).toContain('ADSMOD keeps running');
 
-        button('Close ADSMOD and install')?.click();
+        button('Confirm install')?.click();
         await vi.waitFor(() => expect(operationCalls()).toHaveLength(1));
-        expect(JSON.parse(String(operationCalls()[0][1]?.body))).toEqual({ action: 'install', confirm: true });
+        expect(JSON.parse(String(operationCalls()[0][1]?.body))).toEqual({ action: 'install' });
         await vi.waitFor(() => {
             fixture.detectChanges();
-            expect(fixture.nativeElement.textContent).toContain('ADSMOD is closing');
+            expect(fixture.nativeElement.querySelector('[data-testid="dl-indicator"]')?.textContent).toContain('Installing');
         });
+        expect(fixture.nativeElement.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('42');
+        expect(fixture.nativeElement.textContent).toContain('Downloading torch');
+        expect(button('Cancel')?.disabled).toBe(false);
+        expect(button('Install')?.disabled).toBe(true);
+        expect(button('Repair')?.disabled).toBe(true);
+    });
+
+    it('shows the last failure even when the packages still work', async () => {
+        deepLearningScenario = 'failed-repair';
+        const { fixture, button } = await openDeepLearning('Installed');
+        const alert = fixture.nativeElement.querySelector('.settings-message.error[role="alert"]') as HTMLElement;
+        expect(alert.textContent).toContain('Last repair failed');
+        expect(alert.textContent).toContain('previous environment was restored');
+        expect(button('Repair')?.disabled).toBe(false);
     });
 
     it('shows the restart marker only when the active database has pending startup settings', async () => {

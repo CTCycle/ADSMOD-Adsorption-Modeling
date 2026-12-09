@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from server.configurations.settings import AdsmodConfig
 from server.common.path import resolve_checkpoint_root, resolve_storage_root
 from server.domain.training_data import TrainingDataAccess
@@ -16,7 +18,11 @@ from server.services.training import TrainingJobRunner, TrainingService, Trainin
 class MlServiceContainer:
     # -------------------------------------------------------------------------
     def __init__(
-        self, config: AdsmodConfig, *, snapshot_access: TrainingDataAccess
+        self,
+        config: AdsmodConfig,
+        *,
+        snapshot_access: TrainingDataAccess,
+        devices: Callable[[], tuple[bool, tuple[str, ...]]],
     ) -> None:
         self.config = config
         self.snapshot_access = snapshot_access
@@ -50,6 +56,7 @@ class MlServiceContainer:
             training_manager=self.training_manager,
             training_session=self.training_session,
             training_job_runner=self.training_job_runner,
+            devices=devices,
         )
 
     # -------------------------------------------------------------------------
