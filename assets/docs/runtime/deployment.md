@@ -15,9 +15,11 @@ backend port, and supervises that process until Ctrl+C.
 
 The launcher always installs the core dependencies only. Optional deep learning
 packages (PyTorch, Keras, scikit-learn) are installed, repaired and removed
-from Settings, into the same virtual environment, by a detached installer that
-runs while ADSMOD is closed and then restarts it. Windows x64 and Python 3.14
-only. The same backend entry point runs either way; no second server exists.
+from Settings, into the same virtual environment, by a supervised `uv` child of
+the running backend; ADSMOD stays open, shows progress, and can cancel the
+operation. A lock file (`runtimes/dependencies.lock`) keeps the launcher's
+dependency sync and these operations from running together. Windows x64 and
+Python 3.14 only. The same backend entry point runs either way; no second server exists.
 
 The browser uses same-origin `/api/v1` requests. The unified backend exposes
 `/health/live`, `/health/ready`, and `/api/v1/system/capabilities`. The frontend

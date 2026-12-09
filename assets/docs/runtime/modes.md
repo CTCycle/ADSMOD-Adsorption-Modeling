@@ -18,9 +18,12 @@ frontend does not expose training navigation or routes.
 
 **Settings > Deep learning** installs the `ml` dependency extra into the
 existing virtual environment (see `operations/troubleshooting.md` for states
-and recovery). Training routes are always registered but gated per request on
-the verified status; the ML stack is imported lazily on the first training
-call. Uninstall removes only packages exclusive to the extra, computed from
+and recovery). Training routes are always registered; only the routes that start
+work (`/training/build-dataset`, `/start`, `/resume`) are gated on the verified
+status. The ML stack is imported lazily on the first training call. Operations
+run while ADSMOD stays open; the one case that needs a restart is repairing or
+uninstalling after scikit-learn's binary modules were already loaded by a
+dataset build, which the UI reports before starting. Uninstall removes only packages exclusive to the extra, computed from
 `uv.lock`. Training data is obtained
 through the shared in-process contract, while checkpoints and other artifacts
 use the configured storage root.

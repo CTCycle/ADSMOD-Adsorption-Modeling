@@ -80,14 +80,27 @@ The unified backend serves all versioned routes under `/api/v1`:
   the same population the Datasets page lists, whereas `/public-data/overview`
   counts provider-backed entities only)
 - `/training/configuration` and the training lifecycle under `/training/*`;
-  always mounted, but each request returns 503 unless deep learning is verified
-- `/deep-learning/status`, `/deep-learning/plan`, `/deep-learning/operations`
-  (POST, requires `confirm: true`; closes ADSMOD, runs a detached installer and
-  restarts it) and `/deep-learning/log` for the optional dependency lifecycle
+  always mounted; only `/training/build-dataset`, `/training/start` and
+  `/training/resume` return 503 unless deep learning is verified, while status,
+  list, checkpoint and stop routes stay available
+- `/deep-learning/*` for the optional dependency lifecycle; ADSMOD keeps running
+  during every operation:
+  - `GET /status` returns `status` (`not_installed`, `installing`, `verifying`,
+    `installed`, `failed`, `incompatible`), the `actions` currently allowed
+    (`install`, `repair`, `uninstall`, `verify`, `cancel`, each with a reason
+    when refused), the current or last `operation` (action, phase, progress,
+    last output line, error code and hint, log path), the persisted
+    `verification` (PyTorch, Keras, scikit-learn, driver CUDA and PyTorch CUDA
+    reported separately) and `restart_required`
+  - `GET /plan?action=` returns the preflight checks, the packages touched and
+    the download size, so the client can confirm before starting
+  - `POST /operations` (`{action}`) returns 202, or 409 when refused;
+    `POST /verify` and `POST /cancel` follow the same contract
+  - `GET /log?lines=` returns the tail of the current operation log
 
 `/system/capabilities` is the authoritative runtime feature-discovery endpoint.
 `features.machine_learning` is derived from the verified deep learning status
-(real package metadata plus an import probe, cached by package fingerprint),
+(real package metadata plus an import probe, whose result is persisted per package fingerprint),
 never from persisted state alone. The frontend uses it to expose or hide
 machine learning navigation, routes and the Training settings tab.
 

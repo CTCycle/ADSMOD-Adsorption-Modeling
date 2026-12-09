@@ -51,7 +51,7 @@ routes behind `LazyMlContainer` (`server.services.ml_lazy`), and reports the
 result via `/api/v1/system/capabilities`. The training services load on the
 first training request, but torch and keras are imported only inside the
 spawned training process (`server.models.training.process`); the API process
-reports devices from the deep-learning subprocess probe and loads only
+reports devices from the persisted deep-learning verification and loads only
 scikit-learn, during a dataset build. Opening the ML pages therefore costs a
 few megabytes instead of roughly 600 MB of resident memory. The Angular client uses the capability as its single source of truth
 for ML navigation and route access.

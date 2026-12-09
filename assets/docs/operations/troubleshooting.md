@@ -61,24 +61,38 @@ dependency repair; a current dependency/build state skips both operations.
 
 Open **Settings > Deep learning** (or query `/api/v1/deep-learning/status`).
 `features.machine_learning` in `/api/v1/system/capabilities` is true only when
-the status is `installed`, meaning the packages exist **and** an import probe
-succeeded. Training endpoints return 503 otherwise and the UI hides training.
+the status is `installed`, meaning the packages exist **and** the verification
+probe succeeded. `/training/build-dataset`, `/start` and `/resume` return 503
+otherwise and the UI hides training; status, list and stop stay available.
 
 - `not_installed`: lightweight mode; use **Install**.
-- `failed`: read the recorded error code and hint. Typical causes are `network`
-  (retry), `disk_full` (free about 8 GB), `file_locked` (close programs using
-  the environment), `validation` (import failed; use **Repair / reinstall**),
-  and `interrupted` (the installer was killed; use **Repair / reinstall**).
-  Packages removed or changed outside ADSMOD are detected within about 30 s.
+- `verifying` / `installing`: wait; progress, phase and the last output line are
+  shown, and **Cancel** restores the previous environment. The operation keeps
+  running if you leave Settings.
+- `failed`: read the error code and hint. Typical causes are `network` (retry),
+  `disk_full` (free about 8 GB), `file_locked` (close programs using the
+  environment), `validation` (verification failed; use **Repair**), and
+  `interrupted` (ADSMOD stopped mid-operation; start the action again). A failed
+  install or repair rolls back to the previous packages.
 - `incompatible`: only Windows x64 is supported.
 - A GPU warning means PyTorch cannot use CUDA (the locked build needs a driver
-  supporting CUDA 13). Training still works on the CPU. ADSMOD never changes
-  drivers.
+  supporting CUDA 13). The driver CUDA version and the PyTorch CUDA version are
+  shown separately. Choosing the CPU always works; choosing the GPU without a
+  usable CUDA falls back to the CPU with a notice in the training log. ADSMOD
+  never changes drivers.
+- "Restart ADSMOD first": repair and uninstall are refused after a dataset build
+  or training loaded scikit-learn's binary modules into the backend process.
+  Stop and start ADSMOD, then retry. "Files in use" means another process
+  (another ADSMOD, a terminal, a training run) has files of the environment
+  open; close it and retry.
+- "Wait: ... is changing dependencies": the launcher's dependency sync or another
+  instance holds `runtimes/dependencies.lock`. The lock is released when its
+  holder exits, so a stale file never blocks.
 
-The installer log is `<storage root>\deep_learning\install.log`. If ADSMOD
-does not come back after an operation, start it with `start_on_windows.bat`;
-if the environment is damaged, run **Install / update dependencies** in the
-launcher menu.
+Each operation writes a log below `<storage root>\deep_learning\logs` (the last 10
+are kept); its path is shown in Settings. If the environment is damaged, run
+**Install / update dependencies** in the launcher menu; that restores the core
+packages and keeps deep learning only if Settings last recorded it as installed.
 
 ## Database startup failure
 

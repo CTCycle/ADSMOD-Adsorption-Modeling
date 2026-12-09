@@ -25,6 +25,10 @@ Last updated: 2026-11-14
   - `Checkpoints`
   - `Training Dashboard`
 
+## Settings
+
+`/settings` is a fixed frame: the application header, sidebar and status bar stay in place, a category nav on the left lists Data (Data import, Public data), Modeling (Fitting & jobs, Training) and System (Database, Deep learning), and only the content panel scrolls, at the same height for every category. The selected category is kept in the `?section=` query parameter. The slim content header shows the autosave status and a quiet "Reset all to defaults", which asks for confirmation because it resets every category. Below 760px the nav becomes a scrolling row above the panel. Toggles use the shared `adsmod-switch`. The Deep learning category shows one status (installed, not installed, installing, verifying, failed, incompatible), a compact environment table (Python, PyTorch, Keras, scikit-learn, PyTorch CUDA, driver CUDA, GPU), live phase and progress with Cancel, the last output line, an expandable log with its path, and buttons enabled only for the actions the backend allows; each operation shows its preflight plan for confirmation first.
+
 ## Entity detail panel
 
 Selecting a species or material opens a right-side panel of collapsible sections (identity, identifiers, structure, properties, usage, provenance). A field the record could hold but lacks reads "Not available"; a field that does not apply to the entity type (for example InChI for a material, or a unit cell for a species) reads "Not applicable". The structure section shows a compact 2D image or the linked crystal structures; "View 3D" opens an expanded dialog instead of squeezing a WebGL viewer into the narrow panel.

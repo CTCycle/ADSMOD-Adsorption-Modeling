@@ -44,11 +44,22 @@ instead of waiting for the full timeout, then opens the backend URL.
 
 The launcher is the lifecycle owner. The backend runs in the launcher's own
 console, so its logs stay visible and the file logs under the storage root are
-unchanged. Press **Ctrl+C** in that console to stop: the backend runs its normal
-uvicorn/lifespan shutdown, the launcher waits up to ten seconds, then stops the
-launcher-owned process tree and returns to the menu. If the backend exits on its
-own, the launcher reports its exit code and returns to the menu. Closing the
-console window ends the backend with it. **Kill all application processes**
+unchanged. Press **Ctrl+C** in that console to stop: the backend handles SIGINT,
+SIGTERM and SIGBREAK, finishes startup if it was still running, then runs the
+lifespan shutdown (one 12 second budget, repeated signals tolerated, exit code 0,
+no traceback). Shutdown refuses new jobs and requests with 503, signals every
+fitting, training, dataset-build, public-data and deep learning job, waits for
+them concurrently, terminates the child process trees it registered, closes the
+database, and records interrupted work so the next start reconciles it. A watchdog
+forces exit code 4 if cleanup hangs. The launcher waits up to thirty seconds,
+then stops the launcher-owned process tree and returns to the menu. If the
+backend exits on its own, the launcher reports its exit code and returns to the
+menu. On Windows a kill-on-close job object ends every child even after a hard
+kill, and closing the console window runs the same shutdown with a budget of
+about five seconds. cmd.exe may show "Terminate batch job (Y/N)?" when Ctrl+C is
+pressed in `start_on_windows.bat`; it only concerns the batch file and does not
+change how the backend stops. No Tauri shell exists on this branch, so desktop
+shutdown is covered only through the launcher scripts. **Kill all application processes**
 remains available for recognized ADSMOD backend trees left by a force-killed
 launcher; it stops only those after confirmation and is separate from arbitrary
 port-conflict resolution.
