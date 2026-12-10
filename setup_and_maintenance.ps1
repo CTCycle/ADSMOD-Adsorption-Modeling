@@ -2,7 +2,7 @@
 # Licensed under the MIT License.
 
 [CmdletBinding()]
-param([switch]$DryRun, [switch]$Launch, [switch]$NoBrowser)
+param([switch]$DryRun, [switch]$Launch, [switch]$NoBrowser, [switch]$RebuildFrontend)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
@@ -58,7 +58,7 @@ $DependencyStateSchemaVersion = 1
 # two never change the backend environment at the same time.
 $DependencyLockPath = Join-Path $RuntimesDir "dependencies.lock"
 $DependencyLockWaitSeconds = 15
-$BuildStateSchemaVersion = 1
+$BuildStateSchemaVersion = 2
 
 $PythonArchive = "python-$PythonVersion-embed-amd64.zip"
 $PythonUrl = "https://www.python.org/ftp/python/$PythonVersion/$PythonArchive"
@@ -532,7 +532,8 @@ function Get-InputFingerprint {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string[]]$Paths,
-        [hashtable]$AdditionalEntries = @{}
+        [hashtable]$AdditionalEntries = @{},
+        [string]$ExcludeFilePattern
     )
 
     $files = [Collections.Generic.List[pscustomobject]]::new()
@@ -546,7 +547,8 @@ function Get-InputFingerprint {
         }
         $item = Get-Item -LiteralPath $fullPath -Force
         $items = if ($item.PSIsContainer) {
-            @(Get-ChildItem -LiteralPath $fullPath -File -Recurse -Force -ErrorAction Stop)
+            @(Get-ChildItem -LiteralPath $fullPath -File -Recurse -Force -ErrorAction Stop |
+                Where-Object { -not $ExcludeFilePattern -or $_.Name -notlike $ExcludeFilePattern })
         } else {
             @($item)
         }
@@ -612,7 +614,13 @@ function Get-FrontendBuildFingerprint {
         (Join-Path $ClientDir 'src'),
         (Join-Path $ClientDir 'public'),
         (Join-Path $ClientDir 'scripts\verify-angular-migration.mjs')
-    ) -AdditionalEntries @{ 'launcher-node-version' = $NodeVersion }
+    ) -AdditionalEntries @{ 'launcher-node-version' = $NodeVersion } -ExcludeFilePattern '*.spec.ts'
+}
+
+function Get-FrontendBuildArtifacts {
+    $browserDir = Join-Path $ClientDir 'dist\browser'
+    return @(Get-ChildItem -LiteralPath $browserDir -File -Recurse -Force |
+        ForEach-Object { [System.IO.Path]::GetRelativePath($browserDir, $_.FullName) } | Sort-Object)
 }
 
 function Read-StateFile([string]$Path) {
@@ -727,6 +735,13 @@ function Test-FrontendBuildCurrent {
     try {
         if ($null -eq $state -or [int](Get-StateValue -State $state -Name 'schemaVersion') -ne $BuildStateSchemaVersion) {
             return $false
+        }
+        # index.html alone does not prove lazy-loaded chunks and styles survived.
+        $browserDir = Split-Path -Parent $buildPath
+        foreach ($artifact in @(Get-StateValue -State $state -Name 'artifacts')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $browserDir $artifact) -PathType Leaf)) {
+                return $false
+            }
         }
         return [string](Get-StateValue -State $state -Name 'fingerprint') -eq (Get-FrontendBuildFingerprint)
     } catch {
@@ -846,6 +861,8 @@ function Install-FrontendDependencies {
 function Build-Frontend {
     $buildPath = Join-Path $ClientDir 'dist\browser\index.html'
     Remove-Item -LiteralPath $FrontendBuildStateFile -Force -ErrorAction SilentlyContinue
+    # Fingerprint the inputs being built, so edits made during the build stay stale.
+    $buildFingerprint = Get-FrontendBuildFingerprint
     Write-Step "Building frontend"
     Push-Location $ClientDir
     try {
@@ -859,7 +876,8 @@ function Build-Frontend {
     }
     Write-StateFile -Path $FrontendBuildStateFile -State ([pscustomobject][ordered]@{
         schemaVersion = $BuildStateSchemaVersion
-        fingerprint = Get-FrontendBuildFingerprint
+        fingerprint = $buildFingerprint
+        artifacts = @(Get-FrontendBuildArtifacts)
     })
     Write-Ok "Frontend build is current."
 }
@@ -1261,6 +1279,9 @@ function Start-Application {
     try {
         if (-not (Test-FrontendDependenciesCurrent)) {
             Write-Step "Frontend dependency state is missing or stale; installing the locked package set."
+            # The dependency fingerprint includes $NodeVersion, so a version bump lands here:
+            # replace a mismatched portable Node.js before installing with it.
+            Initialize-NodeRuntime
             Install-FrontendDependencies
         }
     } finally {
@@ -1269,7 +1290,11 @@ function Start-Application {
 
     $phaseStarted = $launchStopwatch.ElapsedMilliseconds
     try {
-        if (-not (Test-FrontendBuildCurrent)) {
+        if ($RebuildFrontend) {
+            Write-Step "Frontend rebuild requested."
+            Build-Frontend
+        } elseif (-not (Test-FrontendBuildCurrent)) {
+            Write-Step "Frontend output is missing, incomplete, or stale; rebuilding."
             Build-Frontend
         } else {
             Write-Ok "Application environments and frontend build are ready; skipped dependency installation and Angular build."
@@ -1332,6 +1357,7 @@ function Install-UpdateDependencies {
 function Rebuild-Frontend {
     Initialize-NodeRuntime
     Set-RuntimeEnvironment
+    if (-not (Test-FrontendDependenciesCurrent)) { Install-FrontendDependencies }
     Build-Frontend
     Write-Ok "Frontend rebuilt successfully."
 }
@@ -1814,6 +1840,11 @@ function Show-MainMenu {
     }
     Write-Host $rule -ForegroundColor DarkCyan
     return $entries
+}
+
+if ($RebuildFrontend -and -not $Launch) {
+    Write-Fatal 'Use -RebuildFrontend together with -Launch.'
+    exit 2
 }
 
 if ($Launch) {
