@@ -1,6 +1,6 @@
 # ADSMOD project status ledger
 
-Last updated: 2026-12-09
+Last updated: 2026-12-11
 
 This is the canonical current-state catalog for ADSMOD. It records validated
 scope, meaningful limitations, open product decisions, evidence anchors, and
@@ -63,6 +63,7 @@ and ML slices stay unrevalidated in the browser until `ADS-T2-05` and
 
 ### Evidence anchors
 
+- The 2026-12-11 pre-release audit covered clean-clone launch, live deep learning install and training, independent fitting and data checks, live providers, shutdown under load, and the rendered pages.
 - Hosted run [36474039764](https://github.com/CTCycle/ADSMOD-Adsorption-Modeling/actions/runs/36474039764) passed the three CI jobs on publication SHA `1eab9c7`. Later source changes were rechecked locally where the scope required it; this run is not treated as a blanket current-revision claim.
 - v3.0.0 release gate (2026-11-10, commit-level): Ruff, ESLint, the Angular production build, 129 Vitest tests, and the backend/persistence/unit pytest suites passed. A smoke run on a fresh isolated storage root imported the sample CSV (2 experiments, 21 observations), completed a two-model fitting session, and rendered the Dashboards overview; the README screenshots come from that run. The launcher lifecycle, public-provider acquisition, ML training, and `npm run browser:validate` were not rerun for the release and rely on the earlier evidence above.
 - The isolated 2026-10-20 local E2E pass is summarized in [`local-full-e2e-20261020.md`](../QA/validation/2026-10-20/local-full-e2e-20261020.md): 16 of 21 capability groups passed, four were partial, and one was not tested. Import, unit normalization, Langmuir fitting, persistence, and restart verification passed as one critical path.
@@ -124,7 +125,9 @@ and ML slices stay unrevalidated in the browser until `ADS-T2-05` and
 | `ISSUE-005` | `ui.dashboards` | Resolved | General `/dashboards` is a read-only exploration workspace over stored isotherms; `/modeling/deep-learning/dashboard` (formerly `/training/dashboard`) remains separate | None |
 | — | `ui.responsive-accessibility` | Validation boundary | The bounded rendered/keyboard/responsive scope passes, but audible screen-reader output was not observable | Repeat on a host with observable Narrator or equivalent output |
 | — | `workflow.ml-training` | Evidence boundary | Current ML validation is synthetic and bounded | Use representative data and longer runs for scientific or release claims |
-| — | `quality.ci-workflow` | Integration follow-up | `.github/workflows/ci.yml` references files that no longer exist and expectations from before the unified backend; it was not run or updated by the 2026-12-09 shutdown, Settings and deep learning work | Reconcile the workflow with the current test runner and dependency groups |
+| — | `workflow.ml-training` | Validation boundary | On small datasets (about 120 samples) the default learning-rate schedule learns poorly in 50 epochs; models trained before 2026-12-11 learned nothing useful and should be retrained | Review the defaults against representative data |
+| — | `persistence.database-migrations` | Open decision | The baseline does not upgrade v3.0.0 databases; they are refused with an explanatory message, while the version still reads 3.0.0 | Choose the next version number and state the break in the release notes |
+| — | `quality.ci-workflow` | Integration follow-up | `.github/workflows/ci.yml` was rewritten on 2026-12-11 for the current application (clean launch, backend and frontend jobs on `windows-latest`). Its steps pass locally; the hosted run has not happened because nothing was pushed | Push `develop` and confirm the three jobs |
 | — | `runtime.checkpoint-loading` | Accepted limitation | Training checkpoints are loaded with Keras `safe_mode=False`, so a checkpoint file from an untrusted source could execute code | Load only checkpoints produced by this installation; revisit with a safe-mode loading path |
 | — | `repository.branch-baseline` | Integration follow-up | `develop` and `main` are not equivalent; this ledger intentionally describes `develop` | Choose and execute the release-baseline reconciliation, then rerun documentation/contract checks |
 
