@@ -386,14 +386,23 @@ class ModelSolver:
             lower.append(low)
             upper.append(high)
 
-        if spec.key == "dual_site_langmuir":
-            initial[0] = min(upper[0], max(lower[0], 10.0 / p_median))
-            initial[2] = min(upper[2], max(lower[2], 0.1 / p_median))
-        elif spec.key == "redlich_peterson":
-            # Start where the denominator term equals 1 at the median pressure.
-            initial[0] = float(np.clip(2.0 * q_median / p_median, lower[0], upper[0]))
-            initial[1] = float(np.clip(p_median ** -initial[2], lower[1], upper[1]))
+        starts = self._model_starts(spec, initial, p_median, q_median)
+        for index, start in starts.items():
+            initial[index] = float(np.clip(start, lower[index], upper[index]))
         return np.asarray(initial), np.asarray(lower), np.asarray(upper)
+
+    # -------------------------------------------------------------------------
+    @staticmethod
+    def _model_starts(
+        spec: ModelSpec, initial: list[float], p_median: float, q_median: float
+    ) -> dict[int, float]:
+        """Starting values, by parameter index, that depend on the model form."""
+        if spec.key == "dual_site_langmuir":
+            return {0: 10.0 / p_median, 2: 0.1 / p_median}
+        if spec.key == "redlich_peterson":
+            # The denominator term equals 1 at the median pressure.
+            return {0: 2.0 * q_median / p_median, 1: p_median ** -initial[2]}
+        return {}
 
     # -------------------------------------------------------------------------
     @staticmethod
