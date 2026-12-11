@@ -189,6 +189,18 @@ def _closure(
 
 
 # -----------------------------------------------------------------------------
+def core_packages(
+    packages: dict[str, dict[str, Any]], *, development: bool
+) -> set[str]:
+    """Packages an installation has without the ``ml`` extra."""
+    root = packages[ROOT_PACKAGE]
+    seeds = list(root.get("dependencies", []))
+    if development:
+        seeds += root.get("dev-dependencies", {}).get("dev", [])
+    return _closure(packages, seeds) | {ROOT_PACKAGE}
+
+
+# -----------------------------------------------------------------------------
 def exclusive_packages(packages: dict[str, dict[str, Any]]) -> set[str]:
     """Packages reachable only through the ``ml`` extra of the project.
 
@@ -196,9 +208,7 @@ def exclusive_packages(packages: dict[str, dict[str, Any]]) -> set[str]:
     development tooling, whatever the installation type.
     """
     root = packages[ROOT_PACKAGE]
-    core_seeds = list(root.get("dependencies", []))
-    core_seeds += root.get("dev-dependencies", {}).get("dev", [])
-    core = _closure(packages, core_seeds) | {ROOT_PACKAGE}
+    core = core_packages(packages, development=True)
     optional = _closure(
         packages, list(root.get("optional-dependencies", {}).get(EXTRA_NAME, []))
     )

@@ -531,6 +531,45 @@ def test_core_drift_refuses_the_operation(
 
 
 ###############################################################################
+@pytest.mark.parametrize(
+    ("installation", "allowed"), [("Standard", True), ("Development", False)]
+)
+def test_packages_shared_with_dev_tools_are_core_only_in_development(
+    environment: FakeEnvironment,
+    monkeypatch: pytest.MonkeyPatch,
+    installation: str,
+    allowed: bool,
+) -> None:
+    """A standard install lacks `packaging` and `pygments` until ML adds them."""
+    manager = environment.manager
+    runner.write_json_atomic(manager.profile_path, {"installationType": installation})
+    added = {"torch", "packaging", "pygments"}
+    monkeypatch.setattr(manager, "_dry_run", lambda uv, reinstall: (added, set(), 1))
+    plan = manager.plan("install")
+    assert plan.allowed is allowed
+    assert ("packaging" in plan.packages) is allowed
+
+
+###############################################################################
+def test_an_unexpected_rollback_error_still_ends_the_operation(
+    environment: FakeEnvironment, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = environment.manager
+    environment.sync_failure = _Failure("network", "offline")
+
+    def broken(*_: Any, **__: Any) -> None:
+        raise OSError("cannot start uv")
+
+    monkeypatch.setattr(manager, "_set_phase", broken)
+    monkeypatch.setattr(manager, "_rollback", broken)
+    manager.begin("install")
+    _settle(manager)
+    operation = manager.status().operation
+    assert operation is not None and operation.status == "failed"
+    assert manager.dependency_lock.is_free()
+
+
+###############################################################################
 def test_a_held_dependency_lock_refuses_the_operation(
     environment: FakeEnvironment,
 ) -> None:

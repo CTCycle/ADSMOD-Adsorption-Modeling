@@ -994,7 +994,17 @@ class DeepLearningManager:
                     f"uv could not compute the change: {exc}",
                 )
                 added, removed = set(), set()
-            core = sorted((added | removed) - lock.exclusive - {runner.ROOT_PACKAGE})
+            # A standard installation also adds packages that deep learning
+            # shares with the development tools; those are not core drift.
+            changed = (added | removed) - {runner.ROOT_PACKAGE}
+            core = sorted(
+                changed
+                & runner.core_packages(
+                    lock.packages,
+                    development=self._installation_type() == "Development",
+                )
+                | changed - lock.packages.keys()
+            )
             add(
                 "Core packages",
                 "blocked" if core else "ok",
@@ -1003,7 +1013,7 @@ class DeepLearningManager:
                 if core
                 else "Only deep learning packages change.",
             )
-            packages = sorted((added | removed) & lock.exclusive)
+            packages = sorted(changed - set(core))
             if downloads:
                 unreachable = self._indexes_reachable(packages)
                 add(
@@ -1169,6 +1179,8 @@ class DeepLearningManager:
             task = self._task
             if task is None:
                 raise DeepLearningOperationError(409, "Nothing is running.")
+            if self.stopping:
+                raise DeepLearningOperationError(409, "ADSMOD is shutting down.")
             if not task.cancellable:
                 raise DeepLearningOperationError(
                     409,
@@ -1531,12 +1543,41 @@ class DeepLearningManager:
             return True
         except _Stopped:
             raise
-        except _Failure as exc:
-            log.note(f"Rollback failed: {exc.summary}")
+        except Exception as exc:  # noqa: BLE001
+            summary = exc.summary if isinstance(exc, _Failure) else str(exc)
+            log.note(f"Rollback failed: {summary}")
             return False
 
     # -------------------------------------------------------------------------
     def _run_operation(
+        self,
+        task: _Task,
+        operation: dict[str, Any],
+        downloads: int,
+        packages: list[str],
+    ) -> None:
+        try:
+            self._perform_operation(task, operation, downloads, packages)
+        except Exception as exc:  # noqa: BLE001
+            # Anything unforeseen must not leave the operation "running".
+            logger.exception("Deep learning %s aborted.", operation["action"])
+            with self._guard:
+                self._state["operation"].update(
+                    status="failed",
+                    finished_at=runner.utc_now(),
+                    error={
+                        "code": "uv_failed",
+                        "summary": f"{type(exc).__name__}: {exc}",
+                        "hint": runner.HINTS["uv_failed"],
+                    },
+                    progress=None,
+                )
+        finally:
+            self.dependency_lock.release()
+            self._end_task(task)
+
+    # -------------------------------------------------------------------------
+    def _perform_operation(
         self,
         task: _Task,
         operation: dict[str, Any],
@@ -1613,8 +1654,6 @@ class DeepLearningManager:
                 self._persist()
         finally:
             log.close()
-            self.dependency_lock.release()
-            self._end_task(task)
 
     ###########################################################################
     # Log
