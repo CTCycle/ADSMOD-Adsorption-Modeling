@@ -67,6 +67,7 @@ async function readShellGeometry(page: Page) {
             viewportWidth: document.documentElement.clientWidth,
             documentWidth: document.documentElement.scrollWidth,
             headerHeightToken: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--console-header-height')),
+            statusHeightToken: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--console-status-height')),
             sidebar: rect('.console-sidebar'),
             header: rect('.console-header'),
             main: rect('.console-main'),
@@ -102,7 +103,7 @@ test('primary routes share one stable shell at each supported viewport', async (
         expect(geometry.themeSwitch.y).toBeGreaterThanOrEqual(geometry.header.y);
         expect(geometry.themeSwitch.bottom).toBeLessThanOrEqual(geometry.header.bottom);
         expect(geometry.main.x).toBe(geometry.header.x);
-        expect(geometry.status.height).toBe(34);
+        expect(geometry.status.height).toBe(geometry.statusHeightToken);
         expect(geometry.status.bottom).toBe(page.viewportSize()!.height);
         if (referenceGeometry) {
             expect(geometry).toEqual(referenceGeometry);
@@ -115,7 +116,10 @@ test('primary routes share one stable shell at each supported viewport', async (
             const tabRows = await page.locator('.training-view-tab').evaluateAll((tabs) =>
                 Array.from(new Set(tabs.map((tab) => Math.round(tab.getBoundingClientRect().y))))
             );
-            expect(tabRows).toHaveLength(1);
+            // The toolbar wraps deliberately on narrow screens (flex-wrap); wide screens keep one row.
+            if (page.viewportSize()!.width >= 900) {
+                expect(tabRows).toHaveLength(1);
+            }
         }
 
         if (route.key === 'datasets') {
@@ -177,6 +181,13 @@ test('Jobs popover keeps about ten rows visible and scrolls the rest inside the 
 
 test('training routes remain gated when the optional service is unavailable', async ({ page }) => {
     await installShellApiMocks(page, false);
+    await page.route('**/api/v1/deep-learning/status', async (route) => {
+        await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({ status: 'not_installed', available: false, reason: 'Not installed.', verification: { running: false } }),
+        });
+    });
     await page.goto('/modeling/deep-learning/processing');
     await expect(page).toHaveURL(/\/datasets$/);
     await expect(page.getByRole('heading', { name: 'Datasets', exact: true })).toBeVisible();
@@ -232,7 +243,7 @@ test('datasets, materials, and species stay contained; edits save and deletion i
         } else if (request.method() === 'GET' && pathname.endsWith('/datasets/17')) {
             await route.fulfill(json({ status: 'success', dataset, provenance: {}, latest_import: null }));
         } else if (request.method() === 'GET' && pathname.endsWith('/17/delete-impact')) {
-            await route.fulfill(json({ dataset_id: 17, experiment_count: 1, observation_count: 2, fitting_run_count: 3 }));
+            await route.fulfill(json({ dataset_id: 17, experiment_count: 1, observation_count: 2, fitting_session_count: 3 }));
         } else if (request.method() === 'GET' && pathname.endsWith('/17/experiments')) {
             await route.fulfill(json({ status: 'success', dataset_id: 17, offset: 0, limit: 50, total: 1, experiments: [experimentRecord] }));
         } else if (request.method() === 'GET' && pathname.endsWith('/17/experiments/31/observations')) {
@@ -313,7 +324,7 @@ test('datasets, materials, and species stay contained; edits save and deletion i
 
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     const confirmation = page.getByRole('alertdialog');
-    await expect(confirmation).toContainText('1 experiments, 2 measurements and 3 saved fitting runs');
+    await expect(confirmation).toContainText('1 experiments, 2 measurements and 3 fitting sessions');
     await expect(confirmation.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(confirmation.getByRole('button', { name: 'Delete dataset', exact: true })).toBeFocused();

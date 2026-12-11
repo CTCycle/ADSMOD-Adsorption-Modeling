@@ -60,7 +60,7 @@ def _build_mapping(
         "pressure_basis": preview.get("proposed_pressure_basis") or "absolute",
         "unit_overrides": unit_overrides,
         "decimal_separator": ".",
-        "duplicate_policy": "keep",
+        "duplicate_policy": "reject",
     }
     return file_content, mapping
 
@@ -274,7 +274,7 @@ class TestDatasetImportBoundaries:
             },
             "grouping_columns": ["experiment_id"],
             "pressure_basis": "absolute",
-            "duplicate_policy": "keep",
+            "duplicate_policy": "reject",
         }
         response = api_context.post(
             "/api/v1/datasets/import/validate",
@@ -322,7 +322,7 @@ class TestDatasetImportBoundaries:
                 "uptake": "mol/kg",
                 "temperature": "K",
             },
-            "duplicate_policy": "keep",
+            "duplicate_policy": "reject",
         }
         response = api_context.post(
             "/api/v1/datasets/import/validate",

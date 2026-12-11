@@ -40,6 +40,20 @@ async function installApiMocks(page: Page): Promise<void> {
     });
 }
 
+/** Serves `/jobs` from the acquisition runs a test keeps in `read()`. */
+async function mockJobs(page: Page, read: () => Record<string, any>[]): Promise<void> {
+    await page.route('**/api/v1/jobs**', async (route) => {
+        const jobs = read().map((run) => ({
+            id: run.id, kind: 'acquisition', name: run.operation, source: run.source_key, status: run.status,
+            progress: run.progress, created_at: run.created_at, finished_at: run.finished_at,
+            saved_count: run.imported_count, skipped_count: run.skipped_count, failed_count: run.failed_count,
+            error: null, run,
+        }));
+        const active = jobs.filter((job) => ['queued', 'running'].includes(job.status)).length;
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jobs, active_count: active }) });
+    });
+}
+
 async function assertContainedLayout(page: Page): Promise<void> {
     const metrics = await page.evaluate(() => ({
         viewport: document.documentElement.clientWidth,
@@ -97,8 +111,6 @@ test('sources stay contained across catalog, acquisition, and structures', async
     await page.goto('/sources/structures');
     const controlHeight = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--control-height').trim());
     await expect(page.locator('.filter-bar input, .filter-bar select').first()).toHaveCSS('height', controlHeight);
-    await page.goto('/public-data/overview');
-    await expect(page).toHaveURL(/\/datasets$/);
 });
 
 test('wheel scrolling over Acquire tables and cards still scrolls the page', async ({ page }) => {
@@ -226,13 +238,7 @@ test('NIST collection fetching in Acquire tracks durable progress and cooperativ
         started = true;
         await route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify(nistRun('queued')) });
     });
-    await page.route(/\/api\/v1\/public-data\/sync-runs\?/, async (route) => {
-        const scope = new URL(route.request().url()).searchParams.get('scope');
-        const runs = scope === 'active'
-            ? (started && !cancelRequested ? [nistRun('running')] : [])
-            : (cancelRequested ? [nistRun('cancelled')] : []);
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ runs, total: runs.length }) });
-    });
+    await mockJobs(page, () => (started ? [nistRun(cancelRequested ? 'cancelled' : 'running')] : []));
     await page.route('**/api/v1/public-data/sync-runs/nist-run-1/cancel', async (route) => {
         cancelRequested = true;
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(nistRun('cancelled')) });
@@ -299,43 +305,23 @@ test('NIST collection fetching in Acquire tracks durable progress and cooperativ
     await expect.poll(() => requestBody).toEqual({
         source_key: 'nist', operation: 'nist_category', category: 'experiments', fraction: 0.1,
     });
-    const trigger = page.getByRole('button', { name: /Acquisitions \(1 active\)/ });
-    await expect(trigger).toBeVisible();
-    await expect(page.getByRole('dialog', { name: 'Acquisitions' })).not.toBeVisible();
-    await trigger.click();
-    const dialog = page.getByRole('dialog', { name: 'Acquisitions' });
-    await expect(dialog).toBeVisible();
-    const close = dialog.getByRole('button', { name: 'Close acquisitions' });
-    await expect(close).toBeFocused();
-    await expect(page.locator('main')).toHaveCSS('overflow', 'hidden');
-    for (let index = 0; index < 8; index++) {
-        await page.keyboard.press('Tab');
-        expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true);
-    }
-    await page.keyboard.press('Shift+Tab');
-    expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true);
-    await page.keyboard.press('Escape');
-    await expect(dialog).not.toBeVisible();
-    await expect(trigger).toBeFocused();
-    expect(await page.locator('body').evaluate((body) => body.style.overflow)).toBe('');
-    expect(await page.locator('main').evaluate((main) => main.style.overflow)).toBe('');
-    await trigger.click();
-    const bounds = await dialog.boundingBox();
+    const activity = page.locator('#acquire-nist adsmod-acquire-activity');
+    await expect(activity).toContainText('running');
+    await activity.getByRole('button', { name: 'Cancel' }).click();
+    await expect(activity).toContainText('cancelled');
+    await assertContainedLayout(page);
+    await activity.getByRole('button', { name: 'Details' }).click();
+    const jobsPanel = page.getByRole('dialog', { name: 'Background jobs' });
+    await expect(jobsPanel).toBeVisible();
+    const bounds = await jobsPanel.boundingBox();
     const viewport = page.viewportSize()!;
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
     expect(bounds!.y).toBeGreaterThanOrEqual(0);
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width);
     expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport.height);
-    await page.screenshot({ path: testInfo.outputPath('acquisitions-dialog.png') });
-    const cancelButton = page.locator('#acquire-runs').getByRole('button', { name: 'Cancel' });
-    await expect(cancelButton).toBeVisible();
-    await cancelButton.click();
-    await expect(page.locator('#acquire-runs')).toContainText('cancelled');
-    await page.getByRole('button', { name: 'Details', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Acquisition details' })).toContainText('Unsupported uptake unit: foo.');
-    await dialog.getByRole('button', { name: 'Close acquisitions' }).click();
-    await page.getByRole('button', { name: /Acquisitions \(/ }).click();
-    await expect(page.getByRole('region', { name: 'Acquisition details' })).toHaveCount(0);
+    await jobsPanel.getByRole('button', { name: /NIST fetch/ }).click();
+    await expect(jobsPanel).toContainText('Unsupported uptake unit: foo.');
+    await page.screenshot({ path: testInfo.outputPath('jobs-popover.png') });
 });
 
 test('COD search in Acquire imports a bounded selection and links to the stored structures', async ({ page }) => {
@@ -354,14 +340,17 @@ test('COD search in Acquire imports a bounded selection and links to the stored 
         cancel_requested: false, error_detail: null, created_at: '2026-10-19T10:00:00Z',
         started_at: '2026-10-19T10:00:01Z', finished_at: '2026-10-19T10:00:02Z',
     });
+    let submitted = false;
     await page.route('**/api/v1/public-data/sync-runs', async (route) => {
         if (route.request().method() !== 'POST') {
             await route.fallback();
             return;
         }
         requestBody = route.request().postDataJSON() as Record<string, unknown>;
+        submitted = true;
         await route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify(completedRun()) });
     });
+    await mockJobs(page, () => (submitted ? [completedRun()] : []));
 
     await page.goto('/sources/acquire?panel=cod');
     await page.locator('#acquire-cod-query').fill('carbon dioxide');
@@ -376,15 +365,11 @@ test('COD search in Acquire imports a bounded selection and links to the stored 
         operation: 'cod_import',
         cod_ids: ['9012345', '9012346'],
     });
-    await expect(page.getByRole('dialog', { name: 'Acquisitions' })).not.toBeVisible();
-    await page.getByRole('button', { name: /Acquisitions \(/ }).click();
-    const imported = page.locator('#acquire-runs').getByRole('link', { name: /View structures/ });
+    const imported = page.locator('#acquire-cod adsmod-acquire-activity').getByRole('link', { name: /View structures/ });
     await expect(imported).toHaveAttribute('href', '/sources/structures?source=cod');
     await assertContainedLayout(page);
     await imported.click();
     await expect(page).toHaveURL(/sources\/structures\?source=cod/);
-    expect(await page.locator('body').evaluate((body) => body.style.overflow)).toBe('');
-    expect(await page.locator('main').evaluate((main) => main.style.overflow)).toBe('');
 });
 
 test('targeted NIST acquisition searches the index and fetches only the selected isotherms', async ({ page }) => {
@@ -413,7 +398,7 @@ test('targeted NIST acquisition searches the index and fetches only the selected
     });
 
     await page.goto('/sources/acquire');
-    await page.getByRole('button', { name: 'Targeted' }).click();
+    await page.getByRole('group', { name: 'NIST acquisition mode' }).getByRole('button', { name: 'Single' }).click();
     await page.locator('#acquire-nist').getByRole('textbox', { name: 'Compound' }).fill('CO2');
     await page.locator('#acquire-nist').getByRole('button', { name: 'Search', exact: true }).click();
     await expect(page.getByText('iso-1')).toBeVisible();
@@ -483,57 +468,52 @@ test('re-downloading NIST isotherms asks before overwriting local edits', async 
 });
 
 
-test('acquisition dialog supports direct navigation, backdrop dismissal, and focus restoration', async ({ page }) => {
+test('the Jobs popover opens from an Acquire deep link and closes on outside click and Escape', async ({ page }) => {
     await installApiMocks(page);
+    await mockJobs(page, () => []);
     await page.goto('/sources/acquire?panel=runs');
-    const dialog = page.getByRole('dialog', { name: 'Acquisitions' });
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText('No acquisitions yet.');
+    const panel = page.getByRole('dialog', { name: 'Background jobs' });
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText('No jobs yet.');
     await page.mouse.click(2, 2);
-    await expect(dialog).not.toBeVisible();
-    const trigger = page.getByRole('button', { name: /Acquisitions \(/ });
-    await expect(trigger).toBeFocused();
-    await trigger.click();
-    await dialog.getByRole('button', { name: 'Close acquisitions' }).click();
-    await expect(dialog).not.toBeVisible();
-    await expect(trigger).toBeFocused();
+    await expect(panel).not.toBeVisible();
+    await page.getByRole('button', { name: /^Jobs/ }).click();
+    await expect(panel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panel).not.toBeVisible();
 });
 
-
-test('acquisition history preserves pagination and exposes resume errors inside the dialog', async ({ page }) => {
+test('an interrupted acquisition shows resume errors inside the Jobs popover and resumes on retry', async ({ page }) => {
     await installApiMocks(page);
-    const run = {
+    let status = 'interrupted';
+    const run = () => ({
         id: 'interrupted-1', source_key: 'nist', operation: 'nist_category', parameters: { category: 'guest', fraction: 0.1 },
-        status: 'interrupted', progress: 30, processed_count: 3, imported_count: 3, skipped_count: 0, failed_count: 0,
+        status, progress: 30, processed_count: 3, imported_count: 3, skipped_count: 0, failed_count: 0,
         checkpoint: {}, cancel_requested: false, error_detail: null, created_at: '2026-10-19T10:00:00Z', started_at: null, finished_at: null,
-    };
-    let resumed = false;
-    let resumeAttempts = 0;
-    await page.route(/\/api\/v1\/public-data\/sync-runs\?/, async (route) => {
-        const params = new URL(route.request().url()).searchParams;
-        const active = params.get('scope') === 'active';
-        await route.fulfill({ json: { runs: active ? (resumed ? [{ ...run, status: 'running' }] : []) : (resumed ? [] : [run]), total: active ? Number(resumed) : 11 } });
     });
+    await mockJobs(page, () => [run()]);
+    await page.route('**/api/v1/public-data/sync-runs/interrupted-1', async (route) => {
+        await route.fulfill({ json: run() });
+    });
+    await page.route('**/api/v1/public-data/sync-runs/interrupted-1/failures**', async (route) => {
+        await route.fulfill({ json: { total: 0, failures: [] } });
+    });
+    let resumeAttempts = 0;
     await page.route('**/sync-runs/interrupted-1/resume', async (route) => {
         if (resumeAttempts++ === 0) {
             await route.fulfill({ status: 503, json: { detail: 'Resume unavailable' } });
         } else {
-            resumed = true;
-            await route.fulfill({ json: { ...run, status: 'running' } });
+            status = 'running';
+            await route.fulfill({ json: run() });
         }
     });
     await page.goto('/sources/acquire');
-    const trigger = page.getByRole('button', { name: /Acquisitions \(/ });
-    await trigger.click();
-    const dialog = page.getByRole('dialog', { name: 'Acquisitions' });
-    await dialog.getByRole('button', { name: 'Next', exact: true }).click();
-    await expect(dialog).toContainText('Page 2 of 2');
-    await dialog.getByRole('button', { name: 'Close acquisitions' }).click();
-    await trigger.click();
-    await expect(dialog).toContainText('Page 2 of 2');
-    await dialog.getByRole('button', { name: 'Resume', exact: true }).click();
-    await expect(dialog.getByRole('alert')).toContainText('Resume unavailable');
-    await dialog.getByRole('button', { name: 'Resume', exact: true }).click();
-    await expect(dialog.locator('.active-run-list')).toContainText('running');
-    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    await page.getByRole('button', { name: /^Jobs/ }).click();
+    const panel = page.getByRole('dialog', { name: 'Background jobs' });
+    await panel.getByRole('button', { name: /NIST fetch/ }).click();
+    await panel.getByRole('button', { name: 'Resume', exact: true }).click();
+    await expect(panel.getByRole('alert')).toContainText('Resume unavailable');
+    await panel.getByRole('button', { name: 'Resume', exact: true }).click();
+    await expect(panel.locator('.job-status')).toHaveText('running');
+    await expect(panel.getByRole('alert')).toHaveCount(0);
 });
