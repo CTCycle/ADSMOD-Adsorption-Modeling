@@ -3,11 +3,13 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 from pathlib import Path
 
 from server.configurations.settings import AdsmodConfig
+from server.domain.training import TrainingMetadata
 from server.domain.training_data import TrainingDataAccess
 from server.models.callbacks import WorkerInterrupted
 from server.models.device import DeviceConfig
@@ -222,20 +224,32 @@ class TrainingProcessRunner:
             model_summary=True, steps_per_epoch=len(train_dataset)
         )
 
+        save = partial(self.save_checkpoint, checkpoint_path, configuration, metadata)
         trainer = ModelTraining(configuration, metadata.model_dump())
         model, history = trainer.train_model(
             model,
             train_dataset,
             validation_dataset,
-            checkpoint_path,
+            save,
             should_stop=self.should_stop,
             on_epoch_end=self.on_epoch_end,
             worker=self.worker,
         )
 
-        self.model_serializer.save_pretrained_model(model, checkpoint_path)
+        save(model, history)
+
+    # -------------------------------------------------------------------------
+    def save_checkpoint(
+        self,
+        path: str,
+        configuration: dict[str, Any],
+        metadata: TrainingMetadata,
+        model: Any,
+        history: dict[str, Any],
+    ) -> None:
+        self.model_serializer.save_pretrained_model(model, path)
         self.model_serializer.save_training_configuration(
-            checkpoint_path, history, configuration, metadata
+            path, history, configuration, metadata
         )
 
     # -------------------------------------------------------------------------
@@ -305,12 +319,15 @@ class TrainingProcessRunner:
             },
         )
 
+        save = partial(
+            self.save_checkpoint, checkpoint_path, train_config, model_metadata
+        )
         trainer = ModelTraining(train_config, model_metadata.model_dump())
         model, history = trainer.resume_training(
             model,
             train_dataset,
             validation_dataset,
-            checkpoint_path,
+            save,
             session,
             additional_epochs,
             should_stop=self.should_stop,
@@ -318,10 +335,7 @@ class TrainingProcessRunner:
             worker=self.worker,
         )
 
-        self.model_serializer.save_pretrained_model(model, checkpoint_path)
-        self.model_serializer.save_training_configuration(
-            checkpoint_path, history, train_config, model_metadata
-        )
+        save(model, history)
 
 
 ###############################################################################

@@ -8,7 +8,7 @@ from typing import Any
 from keras import Model
 from keras.utils import set_random_seed
 
-from server.models.callbacks import build_training_callbacks
+from server.models.callbacks import SaveProgress, build_training_callbacks
 from server.models.device import DeviceConfig, DeviceDataLoader
 
 
@@ -38,13 +38,13 @@ class ModelTraining:
         model: Model,
         train_data: Any,
         validation_data: Any,
-        checkpoint_path: str | None,
+        save_progress: SaveProgress,
         **kwargs,
     ) -> tuple[Model, dict[str, Any]]:
         total_epochs = int(self.configuration.get("epochs", 10))
         callbacks_list = build_training_callbacks(
             self.configuration,
-            checkpoint_path,
+            save_progress,
             total_epochs=total_epochs,
             start_epoch=0,
             should_stop=kwargs.get("should_stop"),
@@ -75,7 +75,7 @@ class ModelTraining:
         model: Model,
         train_data: Any,
         validation_data: Any,
-        checkpoint_path: str | None,
+        save_progress: SaveProgress,
         session: dict | None = None,
         additional_epochs: int = 10,
         **kwargs,
@@ -83,9 +83,13 @@ class ModelTraining:
         session = session or {}
         from_epoch = session.get("epochs", 0)
         total_epochs = from_epoch + additional_epochs
+
+        def save_resumed(model: Model, history: dict[str, Any]) -> None:
+            save_progress(model, self._with_previous_epochs(session, history))
+
         callbacks_list = build_training_callbacks(
             self.configuration,
-            checkpoint_path,
+            save_resumed,
             total_epochs=total_epochs,
             start_epoch=from_epoch,
             should_stop=kwargs.get("should_stop"),
@@ -108,16 +112,19 @@ class ModelTraining:
         )
 
         history = {"history": new_session.history, "epochs": new_session.epoch[-1] + 1}
-        if session and "history" in session:
-            merged_history: dict[str, list[Any]] = {}
-            session_history = session.get("history", {})
-            if not isinstance(session_history, dict):
-                session_history = {}
-            history_keys = set(session_history) | set(new_session.history)
-            for key in history_keys:
-                merged_history[key] = list(session_history.get(key, [])) + list(
-                    new_session.history.get(key, [])
-                )
-            history["history"] = merged_history
+        return model, self._with_previous_epochs(session, history)
 
-        return model, history
+    # -------------------------------------------------------------------------
+    @staticmethod
+    def _with_previous_epochs(
+        session: dict[str, Any], history: dict[str, Any]
+    ) -> dict[str, Any]:
+        previous = session.get("history")
+        if not isinstance(previous, dict):
+            return history
+        current = history["history"]
+        merged = {
+            key: [*previous.get(key, []), *current.get(key, [])]
+            for key in {*previous, *current}
+        }
+        return {**history, "history": merged}

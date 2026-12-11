@@ -22,7 +22,7 @@ from server.services.data.nist_mapper import NISTCanonicalMapper
 from server.repositories.nist import NISTRepository
 
 NISTCategory = Literal["experiments", "guest", "host"]
-SEARCH_CACHE_SECONDS = 600.0
+SEARCH_CACHE_SECONDS = 3600.0
 
 
 ###############################################################################

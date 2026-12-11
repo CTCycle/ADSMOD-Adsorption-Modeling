@@ -53,9 +53,11 @@ class ModelSerializer:
     # -------------------------------------------------------------------------
     def save_pretrained_model(self, model: Any, path: str) -> None:
         path = Path(path)
-        model_files_path = path / "saved_model.keras"
-        model.save(model_files_path)
-        logger.info("Training session is over. Model %s has been saved", path.name)
+        # Replaced in one step: a run stopped mid-save keeps its last checkpoint.
+        partial_file = path / "partial.keras"
+        model.save(partial_file)
+        partial_file.replace(path / "saved_model.keras")
+        logger.info("Model %s has been saved", path.name)
 
     # -------------------------------------------------------------------------
     def save_training_configuration(

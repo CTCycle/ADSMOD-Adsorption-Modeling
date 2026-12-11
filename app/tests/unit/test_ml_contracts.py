@@ -4,6 +4,15 @@
 from __future__ import annotations
 import inspect
 import pytest
+import numpy as np
+from torch.utils.data import DataLoader
+
+from server.domain.training import TrainingMetadata
+from server.models.callbacks import WorkerInterrupted
+from server.models.training.fitting import ModelTraining
+from server.models.training.loader import TorchDictDataset
+from server.models.training.qmodel import SCADSAtomicModel
+from server.models.training.serialization.model import ModelSerializer
 from server.services.ml_container import MlServiceContainer
 from types import SimpleNamespace
 from server.domain.training import TrainingStatusResponse
@@ -22,6 +31,65 @@ def test_ml_container_consumes_in_process_snapshot_access() -> None:
     parameters = inspect.signature(MlServiceContainer).parameters
     assert "snapshot_access" in parameters
     assert "internal_token" not in parameters
+
+
+# Interrupted training
+
+
+###############################################################################
+def test_interrupted_run_resumes_from_its_last_saved_epoch(tmp_path) -> None:
+    configuration = {
+        "epochs": 10,
+        "save_checkpoints": True,
+        "checkpoints_frequency": 2,
+        "molecular_embedding_size": 64,
+        "use_device_GPU": False,
+    }
+    metadata = TrainingMetadata(smile_vocabulary={"C": 1}, smile_sequence_size=4)
+    rng = np.random.default_rng(0)
+    features = rng.uniform(0.1, 1.0, size=(8, 4)).astype("float32")
+    features[:, 2] = 0
+    data = DataLoader(
+        TorchDictDataset(
+            {
+                "adsorbate_input": np.ones((8, 4), dtype="int32"),
+                "features_input": features,
+            },
+            features[:, 3:],
+        ),
+        batch_size=4,
+    )
+    serializer = ModelSerializer(tmp_path, model_name="run")
+    folder = serializer.create_checkpoint_folder()
+    runner = SimpleNamespace(model_serializer=serializer)
+
+    def save(model, history) -> None:
+        TrainingProcessRunner.save_checkpoint(
+            runner, folder, configuration, metadata, model, history
+        )
+
+    def interrupt_after_fifth(epoch: int, _total: int, _logs: dict) -> None:
+        if epoch == 5:
+            raise WorkerInterrupted
+
+    trainer = ModelTraining(configuration)
+    model = SCADSAtomicModel(
+        configuration,
+        {**metadata.model_dump(), "adsorbent_vocabulary_size": 1},
+    ).get_model(model_summary=False)
+    with pytest.raises(WorkerInterrupted):
+        trainer.train_model(model, data, data, save, on_epoch_end=interrupt_after_fifth)
+
+    name = serializer.scan_checkpoints_folder()[0]
+    restored, _, _, session, _ = serializer.load_checkpoint(name)
+    assert session["epochs"] == 4
+    assert len(session["history"]["val_loss"]) == 4
+
+    _, history = trainer.resume_training(
+        restored, data, data, save, session, additional_epochs=2
+    )
+    assert history["epochs"] == 6
+    assert len(history["history"]["val_loss"]) == 6
 
 
 # Resume validation

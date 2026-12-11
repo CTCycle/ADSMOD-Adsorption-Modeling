@@ -5,13 +5,15 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 import keras
 from keras.callbacks import Callback
 
 from server.common.utils.logger import logger
+
+# Stores the model with its history so far, so that the run can be resumed.
+SaveProgress = Callable[[Any, dict[str, Any]], None]
 
 
 ###############################################################################
@@ -232,21 +234,22 @@ class TrainingInterruptCallback(Callback):
 ###############################################################################
 class PeriodicCheckpointCallback(Callback):
     # -------------------------------------------------------------------------
-    def __init__(self, checkpoint_dir: str, frequency: int = 1) -> None:
+    def __init__(self, save_progress: SaveProgress, frequency: int = 1) -> None:
         super().__init__()
-        self.checkpoint_dir = checkpoint_dir
+        self.save_progress = save_progress
         self.frequency = max(1, int(frequency))
+        self.metrics: dict[str, list[float]] = {}
 
     # -------------------------------------------------------------------------
     def on_epoch_end(self, epoch, logs: dict | None = None) -> None:
+        for name, value in (logs or {}).items():
+            self.metrics.setdefault(name, []).append(float(value))
         if (epoch + 1) % self.frequency != 0:
             return
-        filename = f"model_checkpoint_E{epoch + 1:02d}.keras"
-        target_path = Path(self.checkpoint_dir) / filename
         try:
-            if self.model is not None:
-                self.model.save(target_path)
-                logger.info("Saved checkpoint %s", target_path)
+            self.save_progress(
+                self.model, {"history": self.metrics, "epochs": epoch + 1}
+            )
         except Exception as exc:  # noqa: BLE001
             logger.warning("Failed to save checkpoint: %s", exc)
 
@@ -254,7 +257,7 @@ class PeriodicCheckpointCallback(Callback):
 ###############################################################################
 def build_training_callbacks(
     configuration: dict[str, Any],
-    checkpoint_path: str | None,
+    save_progress: SaveProgress,
     total_epochs: int,
     start_epoch: int = 0,
     should_stop: Callable[[], bool] | None = None,
@@ -275,11 +278,11 @@ def build_training_callbacks(
         keras.callbacks.TerminateOnNaN(),
     ]
 
-    if configuration.get("save_checkpoints", False) and checkpoint_path:
+    if configuration.get("save_checkpoints", False):
         frequency = int(configuration.get("checkpoints_frequency", 1))
         callbacks_list.append(
             PeriodicCheckpointCallback(
-                checkpoint_dir=checkpoint_path,
+                save_progress=save_progress,
                 frequency=frequency,
             )
         )

@@ -1,6 +1,6 @@
 # ADSMOD User Workflows
 
-Last updated: 2026-11-14
+Last updated: 2026-12-11
 
 ## Main Navigation
 
@@ -130,6 +130,10 @@ Scheduled NIST refresh is disabled by default. To enable it, configure `applicat
    API returns 503.
 
 ## Resume From A Checkpoint
+
+With **Save checkpoints** on, the run updates its checkpoint every few epochs.
+A stopped or interrupted run therefore keeps its last saved epoch and can be
+resumed.
 
 1. Open the unified UI `modeling/deep-learning/checkpoints` view.
 2. Select a checkpoint.
