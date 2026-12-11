@@ -142,7 +142,7 @@ try {
             Assert-True ($pathWasReported -or (-not (Test-Path $restrictedPath))) 'permission denial is reported without aborting cleanup'
         }
         finally {
-            if ($null -ne $originalAcl) { Set-Acl -LiteralPath $restrictedRoot -AclObject $originalAcl -ErrorAction SilentlyContinue }
+            if ($null -ne $originalAcl -and (Test-Path -LiteralPath $restrictedRoot)) { Set-Acl -LiteralPath $restrictedRoot -AclObject $originalAcl -ErrorAction SilentlyContinue }
         }
     }
     if (Test-Path $restrictedPath) {

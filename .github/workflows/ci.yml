@@ -15,6 +15,8 @@ concurrency:
 
 env:
   UV_VERSION: "0.11.31"
+  # Matches the launcher; the runner may offer a newer Python with no locked packages.
+  UV_PYTHON: "3.14"
   ADSMOD_STORAGE_ROOT: ${{ github.workspace }}/runtimes/cache/ci-storage
 
 # ADSMOD is released for Windows x64 only, so every job runs there.
