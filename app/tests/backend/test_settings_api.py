@@ -38,7 +38,7 @@ def _config(root: Path, runtime: RuntimeConfig | None = None) -> AdsmodConfig:
 
 
 ###############################################################################
-def test_settings_save_applies_to_new_requests_and_requires_restarts_when_needed(
+def test_settings_save_applies_to_new_requests_and_requires_restarts_when_needed(  # noqa: PLR0915
     tmp_path: Path,
 ) -> None:
     with TestClient(create_app(_config(tmp_path))) as client:

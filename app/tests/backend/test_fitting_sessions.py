@@ -143,7 +143,7 @@ def test_global_model_defaults_validate_persist_and_restore(client: TestClient) 
 
 
 ###############################################################################
-def test_session_fits_every_experiment_with_snapshot_and_lifecycle(
+def test_session_fits_every_experiment_with_snapshot_and_lifecycle(  # noqa: PLR0915
     client: TestClient,
 ) -> None:
     dataset_id = _import(client)

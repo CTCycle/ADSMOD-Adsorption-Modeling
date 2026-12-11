@@ -148,7 +148,9 @@ def test_aggregate_excludes_multi_adsorbate_experiments() -> None:
 
 ###############################################################################
 class _UnsavedBuilder(DatasetBuilder):
-    def save_training_dataset(self, training_data: pd.DataFrame, dataset_hash: str) -> None:
+    def save_training_dataset(
+        self, training_data: pd.DataFrame, dataset_hash: str
+    ) -> None:
         pass
 
     def save_training_metadata(self, metadata: object) -> None:  # type: ignore[override]

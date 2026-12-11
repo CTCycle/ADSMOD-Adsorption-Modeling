@@ -229,9 +229,11 @@ def test_three_decimal_values_import_when_the_file_proves_a_decimal_point(
 ) -> None:
     # Fixed three-decimal formatting: "1.500" alone could be a thousands group,
     # but "0.364" in the same file settles the separator.
-    csv = MIXTURE_CSV.replace("2.15,0.32", "0.364,0.320").replace(
-        "3.41,0.48", "1.500,0.480"
-    ).replace("4.02,0.71", "2.000,0.710")
+    csv = (
+        MIXTURE_CSV.replace("2.15,0.32", "0.364,0.320")
+        .replace("3.41,0.48", "1.500,0.480")
+        .replace("4.02,0.71", "2.000,0.710")
+    )
     bundle = _validate(client, csv, MIXTURE_MAPPING)
 
     assert bundle["status"] == "valid", bundle["issues"]
