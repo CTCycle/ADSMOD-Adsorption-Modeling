@@ -50,7 +50,7 @@ function json(body: unknown, status = 200): Response {
 
 function capabilitiesResponse(): Response {
     return json({
-        version: '3.0.0',
+        version: '4.0.0',
         features: { datasets: true, nist: true, fitting: true, machine_learning: machineLearning, training: machineLearning, checkpoints: machineLearning },
     });
 }

@@ -3,7 +3,7 @@
   "info": {
     "title": "ADSMOD Backend",
     "description": "FastAPI backend",
-    "version": "3.0.0"
+    "version": "4.0.0"
   },
   "paths": {
     "/health/live": {

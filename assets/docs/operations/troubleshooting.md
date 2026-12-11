@@ -1,6 +1,6 @@
 # ADSMOD troubleshooting
 
-Last updated: 2026-11-10
+Last updated: 2026-12-11
 
 ## Backend or UI unreachable
 
@@ -101,3 +101,7 @@ unknown revisions and non-empty unversioned schemas are rejected deliberately.
 Create a fresh database for the current baseline; startup never drops or
 recreates an existing database. For PostgreSQL, verify connectivity,
 credentials, and the role's database-creation permission.
+
+ADSMOD 4.0.0 cannot open databases from 3.0.0 or earlier. To start fresh with
+SQLite, close ADSMOD, rename `data\database.db` in the storage root (together
+with any `database.db-wal` and `database.db-shm` files) and start ADSMOD again.

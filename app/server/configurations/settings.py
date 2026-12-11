@@ -300,7 +300,7 @@ class ApplicationConfig(StrictModel):
 
 ###############################################################################
 class AdsmodConfig(StrictModel):
-    version: Literal["3.0.0"] = "3.0.0"
+    version: Literal["4.0.0"] = "4.0.0"
     runtime: RuntimeConfig = Field(default_factory=RuntimeConfig)
     storage: StorageConfig
     application: ApplicationConfig

@@ -25,7 +25,7 @@ async function installShellApiMocks(page: Page, machineLearning = true): Promise
         await route.fulfill({
             status: 200,
             contentType: 'application/json',
-            body: JSON.stringify({ service: 'backend', version: '3.0.0', state: 'starting' }),
+            body: JSON.stringify({ service: 'backend', version: '4.0.0', state: 'starting' }),
         });
     });
     await page.route('**/api/v1/system/capabilities**', async (route) => {
@@ -33,7 +33,7 @@ async function installShellApiMocks(page: Page, machineLearning = true): Promise
             status: 200,
             contentType: 'application/json',
             body: JSON.stringify({
-                version: '3.0.0',
+                version: '4.0.0',
                 features: {
                     datasets: true,
                     nist: true,

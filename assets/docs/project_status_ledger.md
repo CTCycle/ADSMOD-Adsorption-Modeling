@@ -63,6 +63,7 @@ and ML slices stay unrevalidated in the browser until `ADS-T2-05` and
 
 ### Evidence anchors
 
+- v4.0.0 release preparation (2026-12-11, local): Ruff, ESLint, the Angular build, 457 pytest, 157 Vitest and 63 Playwright tests passed. A database stamped with the v3.0.0 revision was refused unchanged, and a fresh one was created once it was renamed.
 - The 2026-12-11 pre-release audit covered clean-clone launch, live deep learning install and training, independent fitting and data checks, live providers, shutdown under load, and the rendered pages.
 - Hosted run [48802515456](https://github.com/CTCycle/ADSMOD-Adsorption-Modeling/actions/runs/48802515456) passed the three Windows CI jobs (clean launch, backend, frontend) on `316f4b9`.
 - Hosted run [36474039764](https://github.com/CTCycle/ADSMOD-Adsorption-Modeling/actions/runs/36474039764) passed the three CI jobs on publication SHA `1eab9c7`. Later source changes were rechecked locally where the scope required it; this run is not treated as a blanket current-revision claim.
@@ -127,7 +128,7 @@ and ML slices stay unrevalidated in the browser until `ADS-T2-05` and
 | — | `ui.responsive-accessibility` | Validation boundary | The bounded rendered/keyboard/responsive scope passes, but audible screen-reader output was not observable | Repeat on a host with observable Narrator or equivalent output |
 | — | `workflow.ml-training` | Evidence boundary | Current ML validation is synthetic and bounded | Use representative data and longer runs for scientific or release claims |
 | — | `workflow.ml-training` | Validation boundary | On a small dataset (120 training samples) the default series model learns poorly and varies between identical runs (validation R² 0.3 to 0.9 with 4 encoder layers, 0.95 with 2); the single-point model reaches 0.97 or more; models trained before 2026-12-11 learned nothing useful and should be retrained | Review the defaults against representative data |
-| — | `persistence.database-migrations` | Open decision | The baseline does not upgrade v3.0.0 databases; they are refused with an explanatory message, while the version still reads 3.0.0 | Choose the next version number and state the break in the release notes |
+| — | `persistence.database-migrations` | Accepted limitation | Version 4.0.0 does not upgrade v3.0.0 databases; they are refused with an explanatory message and left unchanged | State the break in the 4.0.0 release notes |
 | — | `runtime.checkpoint-loading` | Accepted limitation | Training checkpoints are loaded with Keras `safe_mode=False`, so a checkpoint file from an untrusted source could execute code | Load only checkpoints produced by this installation; revisit with a safe-mode loading path |
 | — | `repository.branch-baseline` | Integration follow-up | `develop` and `main` are not equivalent; this ledger intentionally describes `develop` | Choose and execute the release-baseline reconciliation, then rerun documentation/contract checks |
 

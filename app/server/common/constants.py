@@ -6,7 +6,7 @@ from __future__ import annotations
 ###############################################################################
 FASTAPI_TITLE = "ADSMOD Backend"
 FASTAPI_DESCRIPTION = "FastAPI backend"
-FASTAPI_VERSION = "3.0.0"
+FASTAPI_VERSION = "4.0.0"
 MAX_UPLOAD_SIZE_BYTES = 25 * 1024 * 1024
 TRUTHY_VALUES = frozenset({"1", "true", "yes", "on"})
 

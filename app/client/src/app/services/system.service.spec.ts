@@ -14,7 +14,7 @@ function deferred<T>() {
 }
 
 const capabilities = (machineLearning: boolean) => ({
-    version: '3.0.0',
+    version: '4.0.0',
     features: {
         datasets: true,
         nist: true,

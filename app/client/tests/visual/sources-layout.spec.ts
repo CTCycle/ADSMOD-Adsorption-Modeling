@@ -7,10 +7,10 @@ const longMaterial = 'Hierarchical activated carbon framework with an intentiona
 
 async function installApiMocks(page: Page): Promise<void> {
     await page.route('**/health/ready', async (route) => {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ service: 'backend', version: '3.0.0', state: 'ready' }) });
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ service: 'backend', version: '4.0.0', state: 'ready' }) });
     });
     await page.route('**/api/v1/system/capabilities**', async (route) => {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ version: '3.0.0', features: { datasets: true, nist: true, fitting: true, machine_learning: false, training: false, checkpoints: false } }) });
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ version: '4.0.0', features: { datasets: true, nist: true, fitting: true, machine_learning: false, training: false, checkpoints: false } }) });
     });
     await page.route('**/api/v1/public-data/sources', async (route) => {
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sources: [
