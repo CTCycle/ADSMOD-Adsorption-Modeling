@@ -1,7 +1,7 @@
 // Copyright © 2023 Thomas Virdis
 // Licensed under the MIT License.
 
-import type { EChartsCoreOption } from 'echarts/core';
+import { format, type EChartsCoreOption } from 'echarts/core';
 import type { FacetCount, HistogramBin, IsothermSeries, UptakeAtPressureRow } from '../../models/analytics.model';
 
 export type ColorBy = 'temperature' | 'material' | 'adsorbate' | 'dataset';
@@ -76,10 +76,10 @@ export function buildIsothermOption(series: IsothermSeries[], options: IsothermC
             formatter: (params: { seriesIndex: number; value: [number, number] }) => {
                 const item = series[params.seriesIndex];
                 return [
-                    `<strong>${seriesLabel(item)}</strong>`,
-                    `${item.dataset} (${item.dataset_source}) · ${item.isotherm}`,
+                    `<strong>${format.encodeHTML(seriesLabel(item))}</strong>`,
+                    format.encodeHTML(`${item.dataset} (${item.dataset_source}) · ${item.isotherm}`),
                     `p = ${formatValue(params.value[0])} ${pressureLabel(options.pressureUnit)}`,
-                    `q = ${formatValue(params.value[1])} ${item.uptake_unit} (measured)`,
+                    `q = ${formatValue(params.value[1])} ${format.encodeHTML(item.uptake_unit)} (measured)`,
                 ].join('<br>');
             },
         },
@@ -129,9 +129,9 @@ export function buildUptakeOption(rows: UptakeAtPressureRow[], uptakeUnit: strin
                 const row = grouped[params.seriesIndex][params.dataIndex];
                 const sources = row.sources.map((point) => `(${formatValue(point.pressure)}, ${formatValue(point.uptake)})`).join(', ');
                 return [
-                    `<strong>${seriesLabel(row)}</strong>`,
-                    `${row.dataset} · ${row.isotherm}`,
-                    `q = ${formatValue(row.value)} ${row.uptake_unit} (${row.method})`,
+                    `<strong>${format.encodeHTML(seriesLabel(row))}</strong>`,
+                    format.encodeHTML(`${row.dataset} · ${row.isotherm}`),
+                    `q = ${formatValue(row.value)} ${format.encodeHTML(row.uptake_unit)} (${row.method})`,
                     `From observations: ${sources}`,
                 ].join('<br>');
             },

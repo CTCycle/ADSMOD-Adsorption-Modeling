@@ -4,7 +4,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, HostListener, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import type { EChartsCoreOption } from 'echarts/core';
+import { format, type EChartsCoreOption } from 'echarts/core';
 import type { HasUnsavedChanges } from '../../core/guards/unsaved-changes.guard';
 import { CoreWorkspaceStore } from '../../core/state/core-workspace.store';
 import type {
@@ -341,7 +341,7 @@ export class DatasetDetailsPageComponent implements HasUnsavedChanges {
             tooltip: {
                 trigger: 'item',
                 formatter: (params: { seriesName: string; value: [number, number] }) =>
-                    `${multi ? `${params.seriesName}<br>` : ''}p = ${NUMBER_FORMAT.format(params.value[0])} ${unit}<br>q = ${NUMBER_FORMAT.format(params.value[1])} mol/kg`,
+                    `${multi ? `${format.encodeHTML(params.seriesName)}<br>` : ''}p = ${NUMBER_FORMAT.format(params.value[0])} ${unit}<br>q = ${NUMBER_FORMAT.format(params.value[1])} mol/kg`,
             },
             xAxis: { type: 'value', name: `Pressure (${unit})`, nameLocation: 'middle', nameGap: 32, scale: true },
             yAxis: { type: 'value', name: 'Uptake (mol/kg)', nameLocation: 'middle', nameGap: 50, scale: true },

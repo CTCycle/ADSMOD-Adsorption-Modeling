@@ -45,6 +45,18 @@ describe('dashboard chart options', () => {
         expect(option.series[0].data).toEqual([[1, 2]]);
     });
 
+    it('escapes stored names in tooltips', () => {
+        const option = buildIsothermOption(
+            [{ ...series(1, 273, [[1, 2]]), material: '<img src=x onerror=alert(1)>', dataset: '<b>Lab</b>' }],
+            { colorBy: 'temperature', logPressure: false, pressureUnit: 'bar' },
+        ) as { tooltip: { formatter: (params: unknown) => string } };
+        const html = option.tooltip.formatter({ seriesIndex: 0, value: [1, 2] });
+
+        expect(html).not.toContain('<img');
+        expect(html).not.toContain('<b>');
+        expect(html).toContain('&lt;img');
+    });
+
     it('marks interpolated uptake values with hollow markers and omits rows without a value', () => {
         const row = (id: number, method: UptakeAtPressureRow['method'], status: UptakeAtPressureRow['status']): UptakeAtPressureRow => ({
             ...meta,
