@@ -248,7 +248,8 @@ function Download-AndExtract {
         Expand-Archive -LiteralPath $ArchivePath -DestinationPath $DestinationPath -Force
         if ($FlattenSingleDirectory) {
             Update-LauncherProgress -Id $progressId -Activity $activity -Status 'Flattening extracted directory'
-            $children = @(Get-ChildItem -LiteralPath $DestinationPath -Force)
+            # The archive is downloaded into the destination, so it is not extracted content.
+            $children = @(Get-ChildItem -LiteralPath $DestinationPath -Force | Where-Object { $_.FullName -ne [IO.Path]::GetFullPath($ArchivePath) })
             if ($children.Count -eq 1 -and $children[0].PSIsContainer) {
                 $nestedRoot = $children[0].FullName
                 Get-ChildItem -LiteralPath $nestedRoot -Force | Move-Item -Destination $DestinationPath -Force
