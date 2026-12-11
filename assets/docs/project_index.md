@@ -1,6 +1,6 @@
 # ADSMOD Project Overview
 
-Last updated: 2026-12-09
+Last updated: 2026-12-11
 
 ## Purpose
 
@@ -47,7 +47,8 @@ long-term validation campaign, its stable slice IDs, evidence rules, and
 dependency order. The current execution ledger remains in
 [`project_status_ledger.md`](project_status_ledger.md). Retained evidence that
 cannot be reproduced from source tests, generated contracts, or hosted CI may
-live under `assets/QA/validation/<slice>/`; that directory is an evidence vault,
+live under `assets/QA/validation/<concept>/`, named after a concept in the ledger;
+[its index](../QA/validation/README.md) lists what is kept. That directory is an evidence vault,
 not a second status catalog. Duplicate logs, screenshots, generated snapshots,
 and per-run narratives should not be added there.
 

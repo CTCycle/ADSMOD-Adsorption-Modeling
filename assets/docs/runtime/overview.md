@@ -1,6 +1,6 @@
 # Runtime Overview
 
-Last updated: 2026-08-02
+Last updated: 2026-12-11
 
 ## Scope
 
@@ -13,7 +13,7 @@ This section covers supported local web runtime modes, startup procedures, confi
 - [`startup.md`](startup.md)
   - Launcher and manual startup procedures.
 - [`configuration.md`](configuration.md)
-  - Canonical v3 JSON configuration, operational environment toggles, and mode-specific behavior.
+  - Application settings, database connection file, and runtime environment values.
 - [`deployment.md`](deployment.md)
   - Local deployment, interoperability, shared resources, and current limits.
 

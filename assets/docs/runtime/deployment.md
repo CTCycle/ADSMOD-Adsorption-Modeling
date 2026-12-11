@@ -1,6 +1,6 @@
 # ADSMOD local deployment
 
-Last updated: 2026-11-10
+Last updated: 2026-12-11
 
 The supported deployment is the Windows local web launcher. Use start_on_windows.bat to launch; it invokes setup_and_maintenance.ps1 -Launch through PowerShell 7. Run setup_and_maintenance.ps1 directly for maintenance actions:
 
@@ -28,7 +28,9 @@ available.
 
 Embedded SQLite is stored below the configured storage root. PostgreSQL remains
 available through the typed database configuration; startup applies the
-packaged Alembic history and does not infer an unknown schema.
+packaged Alembic history and does not infer an unknown schema. Databases from
+3.0.0 or earlier cannot be opened by 4.0.0; see
+[troubleshooting](../operations/troubleshooting.md#database-startup-failure).
 
 All disposable uv, npm, Python, pytest, frontend, browser, coverage, and
 temporary caches belong under the single repository-local hierarchy

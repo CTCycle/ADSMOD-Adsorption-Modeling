@@ -1,6 +1,6 @@
 # Public data architecture
 
-Last updated: 2026-11-14
+Last updated: 2026-12-11
 
 ## Scope
 
@@ -27,7 +27,7 @@ NIST acquisition remains asynchronous because full collection retrieval can be e
 
 `NISTDatasetBuilder.build_dataset` flattens every isotherm payload, whatever its number of species, into one long frame with one row per (equilibrium point, species). `pressure` is the point's total pressure and the basis is `absolute`. For a single species the uptake is `total_adsorption`, falling back to the species datum when it is absent. For two or more species each `species_data` entry is matched to its species by InChIKey (by list position only when the payload gives none) and supplies the uptake and its gas-phase `composition`, stored as `gas_mole_fraction`. Mixtures whose `compositionType` is not a gas mole fraction are skipped with a recorded reason. ISODB records carry no branch field, so `NISTCanonicalMapper` sorts each record's points by `point_index` and applies `domain.canonical.assign_branches`: points up to the pressure maximum are adsorption and the falling points after it are desorption, so a hysteresis loop that revisits a pressure is stored with one uptake per branch. A record whose pressures fall from its first point (ISODB often publishes the desorption branch as its own record) is stored as a desorption-only experiment; it is listed and plotted but has no adsorption branch to fit or train on. Records are skipped with a recorded reason when two uptakes of one species share a pressure on the same branch (vertical steps are never averaged), when pressure rises again after the desorption branch started (`ambiguous_branch`), or when a species has fewer than two pressures on any branch. A point missing a species uptake drops only that row.
 
-Replaying the 2,032 NIST isotherms of the previous local copy (whose rows kept source order and every repeated point) through the old and new rules kept 1,942 imported. All 87 duplicate skips remain: each is two adjacent points at one pressure (77 before the maximum, 11 at or after it), not an adsorption/desorption pair, because ISODB publishes desorption mostly as a separate record. 42 imported records now carry a desorption branch (296 points): 41 desorption-only records that the old model stored as adsorption, and one loop with a 3-point desorption branch. No record hit `ambiguous_branch`. See [`../../QA/desorption-branch-2026-11-10/`](../../QA/desorption-branch-2026-11-10/README.md).
+Replaying the 2,032 NIST isotherms of the previous local copy (whose rows kept source order and every repeated point) through the old and new rules kept 1,942 imported. All 87 duplicate skips remain: each is two adjacent points at one pressure (77 before the maximum, 11 at or after it), not an adsorption/desorption pair, because ISODB publishes desorption mostly as a separate record. 42 imported records now carry a desorption branch (296 points): 41 desorption-only records that the old model stored as adsorption, and one loop with a 3-point desorption branch. No record hit `ambiguous_branch`. See [the branch replay report](../../QA/validation/datasets.unified-model/desorption-branch-2026-11-10.md).
 
 The NIST web service is treated as an external dependency. Provider health failures do not make locally cached data unavailable.
 

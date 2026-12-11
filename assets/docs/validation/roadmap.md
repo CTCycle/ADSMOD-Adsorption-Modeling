@@ -1,6 +1,6 @@
 # ADSMOD validation campaign
 
-Last updated: 2026-10-21
+Last updated: 2026-12-11
 
 ## Purpose
 
@@ -90,7 +90,7 @@ slice and its adjacent regression, then update the ledger.
   ledger or the relevant architecture, runtime, operations, or UI document.
 - Put reusable implementation checks in `app/tests` or the relevant package
   test suite, not in a dated QA report.
-- Use `assets/QA/validation/<slice>/` only for durable evidence that is not
+- Use `assets/QA/validation/<concept>/` (the ledger concept the evidence supports) only for durable evidence that is not
   represented by source tests, generated contracts, or hosted CI.
 - Do not commit duplicate screenshots, generated contract copies, raw logs, or
   per-run narrative files when the underlying source and a concise ledger entry

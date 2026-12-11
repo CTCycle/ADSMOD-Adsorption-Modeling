@@ -1,6 +1,6 @@
 # ADSMOD quality gates
 
-Last updated: 2026-10-22
+Last updated: 2026-12-11
 
 ## Python
 
@@ -12,9 +12,8 @@ Last updated: 2026-10-22
 - Validate both dependency profiles: base backend without ML and backend with
   the `ml` extra installed.
 - Regenerate `app/server/openapi/backend.json`; require no unexpected diff
-  after generation. The canonical OpenAPI snapshot must be generated from the
-  ML-enabled profile because it includes training and checkpoint routes; the
-  generator fails closed under the Base profile.
+  after generation. Training and checkpoint routes are mounted on every
+  profile, so either profile generates the same snapshot.
 
 ## Frontend
 

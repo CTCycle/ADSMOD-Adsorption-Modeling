@@ -1,6 +1,6 @@
 # System overview
 
-Last updated: 2026-11-22
+Last updated: 2026-12-11
 
 ## Repository layout
 
@@ -30,8 +30,8 @@ app/
 
 The Windows launcher reads runtime endpoints through `server.runtime_config`.
 The data root is resolved before connection settings are loaded from its
-independent `database.json`; runtime endpoints then load from the active
-database's settings row. It synchronizes the backend workspace, starts one FastAPI backend on the configured backend port,
+independent `database.json`; runtime endpoints come from `settings/.env` or
+the process environment. It synchronizes the backend workspace, starts one FastAPI backend on the configured backend port,
 which also serves the built Angular bundle on the same origin. The browser
 uses the same backend for datasets, NIST data, fitting, capability discovery,
 and optional machine learning operations.
@@ -45,10 +45,9 @@ process, internal HTTP service token, or service-to-service proxy is required.
 ## Optional machine learning
 
 The base backend installation does not install the heavy ML dependencies. The
-optional `ml` dependency extra installs them. At startup the backend only
-checks that `torch`, `keras`, and `sklearn` are installed, registers the ML
-routes behind `LazyMlContainer` (`server.services.ml_lazy`), and reports the
-result via `/api/v1/system/capabilities`. The training services load on the
+optional `ml` dependency extra, managed from Settings > Deep learning, installs
+them. The backend always mounts the ML routes, gates those that start work on
+the verified deep learning status, serves them through `LazyMlContainer` (`server.services.ml_lazy`), and reports availability via `/api/v1/system/capabilities`. The training services load on the
 first training request, but torch and keras are imported only inside the
 spawned training process (`server.models.training.process`); the API process
 reports devices from the persisted deep-learning verification and loads only

@@ -26,9 +26,9 @@
   <a href="assets/docs/project_index.md">Documentation</a>
 </p>
 
-<p align="center"><img src="assets/figures/fitting-results.jpg" alt="ADSMOD Fitting page with a completed fit for Experiment A and results for Langmuir, Sips, and Freundlich models" width="900"></p>
+<p align="center"><img src="assets/figures/fitting-results.jpg" alt="ADSMOD fitting session on the sample dataset, with results for Langmuir, Sips, and Freundlich on two experiments" width="900"></p>
 
-<p align="center"><em>A fitting session on the included sample dataset, comparing Langmuir and Sips across both experiments.</em></p>
+<p align="center"><em>A fitting session on the included sample dataset, comparing Langmuir, Sips, and Freundlich on both experiments.</em></p>
 
 ADSMOD is a local web application for organizing adsorption measurements, fitting isotherm models, and exploring stored results. SQLite is the default database; PostgreSQL is also supported.
 
@@ -36,11 +36,10 @@ ADSMOD is a local web application for organizing adsorption measurements, fittin
 
 | Workspace | What it does |
 | --- | --- |
-| **Custom datasets** | Import and validate CSV, XLS, and XLSX files. |
-| **Public data** | Work with NIST, PubChem, and COD records. |
-| **Fitting** | Select from nine built-in isotherm models. |
-| **Dashboards** | Filter and visualize stored measurements. |
-| **Training** *(optional deep learning install)* | Prepare data and manage training runs and checkpoints. |
+| **Sources** | Fetch adsorption records, chemical data, and crystal structures from NIST, PubChem, and COD. |
+| **Datasets** | Import, validate, and edit CSV, XLS, and XLSX data, including multi-species experiments and desorption branches. |
+| **Dashboards** | Filter, plot, and compare stored isotherms. |
+| **Modeling** | Fit nine built-in isotherm models and, with the optional deep learning install, train neural networks. |
 
 ## Start ADSMOD
 
@@ -54,7 +53,7 @@ Set-Location ADSMOD-Adsorption-Modeling
 
 The batch launcher invokes PowerShell 7 in -Launch mode. On first use, it downloads the pinned Python, uv, and Node.js runtimes, installs the selected dependency profile, and builds the web client. This setup can take several minutes. Keep the console open while using ADSMOD; press Ctrl+C there to stop it.
 
-The default lightweight install includes the dataset, public data, fitting, and dashboard workspaces. To enable training and checkpoint workflows, install the optional deep learning packages from Settings > Deep learning; ADSMOD stays open while it installs them (a download of about 2 GB, with a CUDA-enabled PyTorch build). Initial setup and public-provider requests require network access.
+The default lightweight install includes the Sources, Datasets, Dashboards, and fitting workspaces. To enable training and checkpoint workflows, install the optional deep learning packages from Settings > Deep learning; ADSMOD stays open while it installs them (a download of about 2 GB, with a CUDA-enabled PyTorch build). Initial setup and public-provider requests require network access.
 
 ## Workflows
 
@@ -62,9 +61,9 @@ The default lightweight install includes the dataset, public data, fitting, and 
 
 Add a CSV, XLS, or XLSX file, review the detected structure, map columns and units, then validate the experiment series before saving. Saved datasets retain their source mapping and can be used in fitting and dashboards. Ambiguous numbers such as `0.001` are rejected while the decimal separator is on automatic; set it under **Advanced** in the mapping step (the sample file needs *Decimal point*).
 
-<p align="center"><img src="assets/figures/custom-datasets.jpg" alt="ADSMOD Custom Datasets page showing a validated sample dataset, detected column mappings, and two experiments" width="900"></p>
+<p align="center"><img src="assets/figures/dataset-details.jpg" alt="ADSMOD dataset page for the sample dataset, listing its two experiments and the measurements of Experiment A" width="900"></p>
 
-<p align="center"><em>The saved sample contains two experiments and 21 observations. Screenshots were captured from the running application and use the repository's <a href="app/tests/fixtures/sample_adsorption.csv">sample adsorption file</a>.</em></p>
+<p align="center"><em>The <a href="app/tests/fixtures/sample_adsorption.csv">sample adsorption file</a> after import: two experiments and 21 measurements. Screenshots show ADSMOD 4.0.0.</em></p>
 
 ### Fit isotherm models
 
@@ -76,15 +75,25 @@ A numerical fit describes how a model follows the observations. It does not esta
 
 The overview summarizes the database. Explore filters by source, pressure basis, temperature, material, adsorbate, or dataset, then plots isotherm curves, uptake at a selected pressure against temperature, or a value distribution. Views can be linked with their current filters.
 
+<p align="center"><img src="assets/figures/dashboards-explore.jpg" alt="ADSMOD Dashboards showing nine NIST carbon dioxide isotherms on ZIF-8, coloured by temperature" width="900"></p>
+
+<p align="center"><em>Carbon dioxide isotherms on ZIF-8 fetched from NIST, coloured by temperature.</em></p>
+
 <p align="center"><img src="assets/figures/dashboards-overview.jpg" alt="ADSMOD Dashboards overview with record counts, temperature coverage, and most measured materials and adsorbates" width="900"></p>
 
 ### Retrieve public records
 
-The Public Data workspace can acquire adsorption records from NIST, resolve chemical identities and properties through PubChem, and search the Crystallography Open Database (COD) for structures. Provider availability varies; local records remain available when a provider cannot be reached.
+The Sources workspace can acquire adsorption records from NIST, resolve chemical identities and properties through PubChem, and search the Crystallography Open Database (COD) for structures. Provider availability varies; local records remain available when a provider cannot be reached.
+
+<p align="center"><img src="assets/figures/sources-acquire.jpg" alt="ADSMOD Sources page with NIST collections, PubChem lookup, and COD structure search" width="900"></p>
 
 ### Train models (optional)
 
 Installing deep learning adds data processing, training datasets, training jobs, checkpoints, and a training dashboard. Training is not required for dataset import, fitting, or dashboards.
+
+## Upgrading to 4.0.0
+
+ADSMOD 4.0.0 cannot open databases from 3.0.0 or earlier. Your old database is left unchanged; [start with a new one](assets/docs/operations/troubleshooting.md#database-startup-failure) and import your data again. Models trained in 3.0.0 should be retrained.
 
 ## Configuration
 

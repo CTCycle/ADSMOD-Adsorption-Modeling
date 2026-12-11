@@ -1,6 +1,6 @@
 # Findings and remediation
 
-Last updated: 2026-10-21
+Last updated: 2026-12-11
 
 The repository previously contained two FastAPI processes with separate
 startup, health, routing, proxy, configuration, and coordination concerns.
@@ -12,8 +12,8 @@ The remediation is complete:
 1. ADSMOD now has one FastAPI backend process and one backend health surface.
 2. SQLAlchemy, Alembic, and the operational database remain owned by the core
    package inside that process.
-3. Machine learning routes are registered in-process only when the optional ML
-   package and dependencies are installed.
+3. Machine learning routes are always mounted in-process; those that start work
+   require the optional ML packages to be installed and verified.
 4. Training data crosses an explicit in-process contract instead of an
    authenticated backend-to-backend HTTP boundary.
 5. The Angular client discovers ML availability through
