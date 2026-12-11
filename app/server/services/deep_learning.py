@@ -944,9 +944,7 @@ class DeepLearningManager:
         return unreachable
 
     # -------------------------------------------------------------------------
-    def _preflight(
-        self, action: DeepLearningAction
-    ) -> tuple[DeepLearningPlanResponse, int]:
+    def plan(self, action: DeepLearningAction) -> DeepLearningPlanResponse:
         snapshot = self._snapshot()
         loaded = self._loaded_binaries(snapshot)
         checks: list[DeepLearningCheck] = []
@@ -1063,21 +1061,14 @@ class DeepLearningManager:
             size, estimated = self._download_size(packages)
         elif action != "uninstall":
             size = 0
-        return (
-            DeepLearningPlanResponse(
-                action=action,
-                allowed=not any(check.status == "blocked" for check in checks),
-                checks=checks,
-                packages=packages,
-                download_bytes=size,
-                download_estimated=estimated,
-            ),
-            downloads,
+        return DeepLearningPlanResponse(
+            action=action,
+            allowed=not any(check.status == "blocked" for check in checks),
+            checks=checks,
+            packages=packages,
+            download_bytes=size,
+            download_estimated=estimated,
         )
-
-    # -------------------------------------------------------------------------
-    def plan(self, action: DeepLearningAction) -> DeepLearningPlanResponse:
-        return self._preflight(action)[0]
 
     ###########################################################################
     # Task control
@@ -1105,7 +1096,7 @@ class DeepLearningManager:
     # -------------------------------------------------------------------------
     def begin(self, action: DeepLearningAction) -> str:
         """Run the preflight and start the operation on a worker thread."""
-        plan, downloads = self._preflight(action)
+        plan = self.plan(action)
         if not plan.allowed:
             raise DeepLearningOperationError(
                 409,
@@ -1153,7 +1144,6 @@ class DeepLearningManager:
                     "operation",
                     self._run_operation,
                     operation,
-                    downloads,
                     list(plan.packages),
                 )
             except BaseException:
@@ -1430,23 +1420,26 @@ class DeepLearningManager:
         log: _OperationLog,
         *,
         repair: bool,
-        downloads: int,
         packages: list[str],
     ) -> None:
         uv = self._uv_executable()
         assert uv is not None
         reinstall = packages if repair else []
-        self._set_phase("downloading", 0.0 if downloads else None, log=log)
-        done = [0]
+        # uv reports no byte counts here, and a package count would stall while
+        # PyTorch (about 95% of the bytes) downloads, so name what is pending.
+        self._set_phase("downloading", log=log)
+        pending: list[str] = []
 
         def parse(line: str) -> None:
-            text = line.strip().lower()
-            if text.startswith("downloaded ") and downloads:
-                done[0] += 1
-                self._set_phase(
-                    "downloading", round(min(99.0, 100.0 * done[0] / downloads), 1)
-                )
-            elif text.startswith(("prepared ", "uninstalled ", "installed ")):
+            text = line.strip()
+            verb, _, rest = text.partition(" ")
+            if verb == "Downloading":
+                pending.append(rest)
+            elif verb == "Downloaded":
+                pending[:] = [item for item in pending if item.split(" ")[0] != rest]
+                if pending:
+                    self._set_line(f"Downloading {', '.join(pending)}")
+            elif text.lower().startswith(("prepared ", "uninstalled ", "installed ")):
                 self._set_phase("installing")
 
         self._command(
@@ -1553,11 +1546,10 @@ class DeepLearningManager:
         self,
         task: _Task,
         operation: dict[str, Any],
-        downloads: int,
         packages: list[str],
     ) -> None:
         try:
-            self._perform_operation(task, operation, downloads, packages)
+            self._perform_operation(task, operation, packages)
         except Exception as exc:  # noqa: BLE001
             # Anything unforeseen must not leave the operation "running".
             logger.exception("Deep learning %s aborted.", operation["action"])
@@ -1581,7 +1573,6 @@ class DeepLearningManager:
         self,
         task: _Task,
         operation: dict[str, Any],
-        downloads: int,
         packages: list[str],
     ) -> None:
         action = operation["action"]
@@ -1598,7 +1589,6 @@ class DeepLearningManager:
                         task,
                         log,
                         repair=action == "repair",
-                        downloads=downloads,
                         packages=packages,
                     )
             except _Stopped:
