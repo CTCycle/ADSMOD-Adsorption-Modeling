@@ -9,7 +9,7 @@ import pytest
 
 from server.common.constants import PAD_VALUE
 from server.common.units import UnitConversionError
-from server.models.training.metrics import MaskedRSquared
+from server.models.training.metrics import MaskedMeanSquaredError, MaskedRSquared
 from server.models.training.qmodel import SCADSAtomicModel, SCADSModel
 from server.services.data.conversion import PQ_units_conversion
 
@@ -33,6 +33,19 @@ def test_masked_r_squared_is_independent_of_batching() -> None:
             stop = start + batch_size
             metric.update_state(y_true[start:stop], y_pred[start:stop, :, None])
         assert float(metric.result()) == pytest.approx(expected, abs=1e-4)
+
+
+###############################################################################
+def test_loss_and_metric_compare_single_point_targets_pairwise() -> None:
+    y_true = np.array([[1.0], [2.0], [4.0]], dtype="float32")
+    y_pred = np.array([[1.5], [2.0], [4.0]], dtype="float32")
+
+    loss = MaskedMeanSquaredError()(y_true, y_pred)
+    metric = MaskedRSquared()
+    metric.update_state(y_true, y_pred)
+
+    assert float(loss) == pytest.approx(0.25 / 3)
+    assert float(metric.result()) == pytest.approx(1 - 0.25 / (14 / 3), abs=1e-5)
 
 
 ###############################################################################

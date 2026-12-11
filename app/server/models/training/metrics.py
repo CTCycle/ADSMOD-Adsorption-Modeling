@@ -26,7 +26,8 @@ class MaskedMeanSquaredError(keras.losses.Loss):
     def call(self, y_true: Any, y_pred: Any) -> Any:
         mask = keras.ops.not_equal(y_true, PAD_VALUE)
         mask = keras.ops.cast(mask, dtype=y_true.dtype)
-        y_pred = keras.ops.squeeze(y_pred, axis=-1)
+        # Targets are (batch, 1) for single points and (batch, length) for series.
+        y_pred = keras.ops.reshape(y_pred, keras.ops.shape(y_true))
         loss = keras.ops.square(y_true - y_pred)
         loss *= mask
         loss = keras.ops.sum(loss) / (keras.ops.sum(mask) + keras.backend.epsilon())
@@ -64,7 +65,7 @@ class MaskedRSquared(keras.metrics.Metric):
 
     # -------------------------------------------------------------------------
     def update_state(self, y_true, y_pred, sample_weight=None) -> None:
-        y_pred = keras.ops.squeeze(y_pred, axis=-1)
+        y_pred = keras.ops.reshape(y_pred, keras.ops.shape(y_true))
 
         y_true = keras.ops.cast(y_true, dtype="float32")
         y_pred = keras.ops.cast(y_pred, dtype="float32")
