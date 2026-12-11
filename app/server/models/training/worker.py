@@ -183,7 +183,10 @@ def process_target(
 ) -> None:
     # A console Ctrl+C reaches every process on the console; the backend owns
     # shutdown and stops this process through ``worker.stop_event``.
+    # The numeric libraries install their own Ctrl+C handler, which aborts the
+    # process with a stack dump; this stops them, and must precede their import.
     signal.signal(signal.SIGINT, signal.SIG_IGN)
+    os.environ["FOR_DISABLE_CONSOLE_CTRL_HANDLER"] = "1"
     if os.name != "nt":
         os.setsid()
     target(worker=worker, **kwargs)
