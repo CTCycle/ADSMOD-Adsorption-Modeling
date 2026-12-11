@@ -145,3 +145,13 @@ def test_one_deciding_value_resolves_the_decimal_separator_for_a_file() -> None:
     assert infer_decimal_separator(["1.500", "2.000", 3.5, None]) == "auto"
     assert infer_decimal_separator(["0.5", "0,5"]) == "auto"
     assert infer_decimal_separator(["1,5 2,5", "CO2_298"]) == "auto"
+
+
+###############################################################################
+def test_spaces_only_group_thousands() -> None:
+    assert parse_number("1 234.5") == 1234.5
+    assert parse_number("12 345 678") == 12345678.0
+    assert parse_number("5 bar") == 5.0
+    for text in ("1 2 3", "300 4", "1 2345", "1234 567"):
+        with pytest.raises(ValueError, match="single numerical value"):
+            parse_number(text)

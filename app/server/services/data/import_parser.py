@@ -238,6 +238,19 @@ def normalize_extensions(allowed_extensions: Collection[str]) -> set[str]:
 
 
 ###############################################################################
+def skip_leading_comments(text: str) -> str:
+    """Drop the ``#`` lines above the header.
+
+    Anywhere else ``#`` is data: SMILES triple bonds, "Sample #3".
+    """
+    lines = text.splitlines(keepends=True)
+    start = 0
+    while start < len(lines) and lines[start].lstrip().startswith("#"):
+        start += 1
+    return "".join(lines[start:])
+
+
+###############################################################################
 def decode_frame(
     payload: bytes,
     suffix: str,
@@ -273,12 +286,11 @@ def decode_frame(
         return pd.DataFrame.from_records(decoded)
     if suffix in {".csv", ".txt", ".tsv", ""}:
         return pd.read_csv(
-            io.StringIO(payload.decode(encoding)),
+            io.StringIO(skip_leading_comments(payload.decode(encoding))),
             sep=field_delimiter or None,
             engine="python",
             header=header_row,
             dtype=object,
-            comment="#",
             keep_default_na=True,
         )
     raise ValueError(f"Unsupported file type '{suffix or 'unknown'}'.")

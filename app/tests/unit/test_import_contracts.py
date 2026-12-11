@@ -7,6 +7,7 @@ import pytest
 import pandas as pd
 from server.domain.datasets import ImportMapping
 from server.services.data.importer import AdsorptionImportEngine
+from server.services.data.import_parser import read_tabular
 from server.common.utils.encoding import (
     decode_json_response_bytes,
     normalize_unicode_text,
@@ -360,3 +361,15 @@ def test_custom_unit_with_factor_and_override_warning() -> None:
     assert first["pressure_original_unit"] == "cmHg"
     assert first["pressure_canonical"] == pytest.approx(133.322387415)
     assert [issue.code for issue in bundle.response.issues] == ["unit_override_applied"]
+
+
+###############################################################################
+def test_hash_is_a_comment_only_above_the_header() -> None:
+    frame = read_tabular(
+        b"# exported by lab\nname,smiles,uptake\nSample #3,C#N,1.5\n#4,N#N,2.5\n",
+        "data.csv",
+    )
+    assert frame.to_numpy().tolist() == [
+        ["Sample #3", "C#N", "1.5"],
+        ["#4", "N#N", "2.5"],
+    ]

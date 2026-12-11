@@ -145,7 +145,11 @@ def parse_number(value: Any, decimal_separator: str = "auto") -> float:
     )
     if match is None:
         raise ValueError(f"'{value}' is not a valid numerical value.")
-    numeric = match.group(1).replace(" ", "").replace("'", "")
+    numeric = match.group(1).strip()
+    # A space inside a number is only a thousands separator: "1 234,5".
+    if " " in numeric and not re.match(r"[+-]?\d{1,3}(?: \d{3})+(?!\d| )", numeric):
+        raise ValueError(f"'{value}' is not a single numerical value.")
+    numeric = numeric.replace(" ", "").replace("'", "")
 
     numeric = normalize_decimal_separators(numeric, decimal_separator, value)
 
