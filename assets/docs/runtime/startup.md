@@ -1,6 +1,6 @@
 # ADSMOD startup procedures
 
-Last updated: 2026-11-10
+Last updated: 2026-12-11
 
 ## Recommended startup
 
@@ -30,8 +30,8 @@ installation; a stale manifest repairs only that environment while preserving
 the previously recorded profile. The frontend build carries
 `dist/.adsmod-build-state.json`, whose SHA-256 fingerprint covers the exact
 Angular/package/source/public inputs and the pinned Node version. A matching
-build is reused; a missing or stale state is rebuilt once. There is no
-unconditional rebuild flag.
+build is reused; a missing or stale state is rebuilt once. `-RebuildFrontend` (with
+`-Launch`) forces a rebuild; `-NoBrowser` skips opening the browser.
 
 The backend serves `app/client/dist/browser` itself
 (`server/api/frontend.py`): files that exist are returned directly, extensionless
@@ -52,9 +52,8 @@ fitting, training, dataset-build, public-data and deep learning job, waits for
 them concurrently, terminates the child process trees it registered, closes the
 database, and records interrupted work so the next start reconciles it. A watchdog
 forces exit code 4 if cleanup hangs. The launcher waits up to thirty seconds,
-then stops the launcher-owned process tree and returns to the menu. If the
-backend exits on its own, the launcher reports its exit code and returns to the
-menu. On Windows a kill-on-close job object ends every child even after a hard
+then stops the launcher-owned process tree and exits. If the backend exits on
+its own with an error, the launcher reports its exit code and exits with code 1. On Windows a kill-on-close job object ends every child even after a hard
 kill, and closing the console window runs the same shutdown with a budget of
 about five seconds. cmd.exe may show "Terminate batch job (Y/N)?" when Ctrl+C is
 pressed in `start_on_windows.bat`; it only concerns the batch file and does not
