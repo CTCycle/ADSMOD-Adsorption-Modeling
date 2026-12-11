@@ -254,7 +254,7 @@ class MaterialRepository:
                 session.scalar(select(func.count()).select_from(query.subquery())) or 0
             )
             rows = session.scalars(
-                query.order_by(Adsorbent.name, Adsorbent.id)
+                query.order_by(func.lower(Adsorbent.name), Adsorbent.id)
                 .offset((page - 1) * page_size)
                 .limit(page_size)
             ).all()
@@ -351,7 +351,7 @@ class MaterialRepository:
                 session.scalar(select(func.count()).select_from(query.subquery())) or 0
             )
             rows = session.scalars(
-                query.order_by(Adsorbate.name, Adsorbate.id)
+                query.order_by(func.lower(Adsorbate.name), Adsorbate.id)
                 .offset((page - 1) * page_size)
                 .limit(page_size)
             ).all()

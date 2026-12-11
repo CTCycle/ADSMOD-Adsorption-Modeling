@@ -170,11 +170,11 @@ export class DataPaginationComponent {
     }
 
     protected get itemName(): string {
-        return this.total === 1 ? this.itemLabel : `${this.itemLabel}s`;
+        return this.total === 1 || this.itemLabel.endsWith('s') ? this.itemLabel : `${this.itemLabel}s`;
     }
 
     protected get summary(): string {
-        if (!this.total) return `0 ${this.itemLabel}s`;
+        if (!this.total) return `0 ${this.itemName}`;
         return `${this.firstItem}–${this.lastItem} of ${this.total} ${this.itemName}`;
     }
 

@@ -41,7 +41,7 @@ async function installApiMocks(page: Page): Promise<void> {
 }
 
 /** Serves `/jobs` from the acquisition runs a test keeps in `read()`. */
-async function mockJobs(page: Page, read: () => Record<string, any>[]): Promise<void> {
+async function mockJobs(page: Page, read: () => Record<string, unknown>[]): Promise<void> {
     await page.route('**/api/v1/jobs**', async (route) => {
         const jobs = read().map((run) => ({
             id: run.id, kind: 'acquisition', name: run.operation, source: run.source_key, status: run.status,
@@ -49,7 +49,7 @@ async function mockJobs(page: Page, read: () => Record<string, any>[]): Promise<
             saved_count: run.imported_count, skipped_count: run.skipped_count, failed_count: run.failed_count,
             error: null, run,
         }));
-        const active = jobs.filter((job) => ['queued', 'running'].includes(job.status)).length;
+        const active = jobs.filter((job) => ['queued', 'running'].includes(String(job.status))).length;
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jobs, active_count: active }) });
     });
 }

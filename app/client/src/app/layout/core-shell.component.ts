@@ -138,7 +138,13 @@ export class CoreShellComponent {
         if (url.startsWith('/help')) {
             return 'Docs';
         }
-        return url.startsWith('/datasets/') ? 'Dataset' : 'Datasets';
+        if (url.startsWith('/datasets/identity-review')) {
+            return 'Identity review';
+        }
+        if (url.startsWith('/datasets/')) {
+            return 'Dataset';
+        }
+        return url === '/' || url.startsWith('/datasets') ? 'Datasets' : 'Not found';
     });
     protected readonly pageDescription = computed(() => {
         const url = this.currentUrl();
@@ -160,9 +166,15 @@ export class CoreShellComponent {
         if (url.startsWith('/help')) {
             return 'Guides and tips for every workflow.';
         }
-        return url.startsWith('/datasets/')
-            ? 'Inspect and edit experiments and measurements.'
-            : 'Browse your datasets, materials, and species.';
+        if (url.startsWith('/datasets/identity-review')) {
+            return 'Decide whether similar materials or species are the same.';
+        }
+        if (url.startsWith('/datasets/')) {
+            return 'Inspect and edit experiments and measurements.';
+        }
+        return url === '/' || url.startsWith('/datasets')
+            ? 'Browse your datasets, materials, and species.'
+            : 'This page does not exist.';
     });
 
     constructor() {

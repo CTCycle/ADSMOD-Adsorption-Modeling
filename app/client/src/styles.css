@@ -2,6 +2,7 @@
 /* Licensed under the MIT License. */
 
 :root {
+  color-scheme: light;
   --console-status-height: 28px;
   --scrollbar-thumb: rgb(100 116 139 / 0.5);
   /* Color palette */

@@ -24,7 +24,7 @@ import { fetchCheckpoints } from '../../services/training.service';
             .home-stat strong { display: block; font-size: 1.35rem; line-height: 1.2; }
             .home-stat span { font-size: 0.78rem; color: var(--text-secondary); }
             .home-note { margin: 0; font-size: 0.82rem; color: var(--text-secondary); }
-            .home-link { margin-top: auto; font-size: 0.85rem; }
+            .home-link { margin-top: auto; color: var(--link); font-size: 0.85rem; }
             .home-error { color: var(--danger-600, #b42318); }
             .home-card { border-top: 3px solid var(--primary-600); }
             .home-card h2 { font-size: 0.95rem; letter-spacing: 0.02em; }
