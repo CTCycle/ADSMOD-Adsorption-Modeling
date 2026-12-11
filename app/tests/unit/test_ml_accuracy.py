@@ -10,6 +10,7 @@ import pytest
 from server.common.constants import PAD_VALUE
 from server.common.units import UnitConversionError
 from server.models.training.metrics import MaskedRSquared
+from server.models.training.qmodel import SCADSAtomicModel, SCADSModel
 from server.services.data.conversion import PQ_units_conversion
 
 
@@ -70,3 +71,54 @@ def test_unit_conversion_fails_closed(row: dict[str, str]) -> None:
     )
     with pytest.raises(UnitConversionError):
         PQ_units_conversion(frame)
+
+
+###############################################################################
+MODEL_METADATA = {
+    "smile_vocabulary": {"C": 1, "O": 2, "N": 3},
+    "adsorbent_vocabulary_size": 4,
+    "smile_sequence_size": 8,
+    "max_measurements": 10,
+}
+
+
+###############################################################################
+def _random_inputs(model_class: type, rows: int) -> list[np.ndarray]:
+    rng = np.random.default_rng(0)
+    scaled = rng.uniform(0.1, 1.0, size=(rows, 10)).astype("float32")
+    adsorbent = rng.integers(0, 4, rows)
+    smiles = rng.integers(1, 4, size=(rows, 8))
+    if model_class is SCADSAtomicModel:
+        features = np.column_stack(
+            [scaled[:, 0], scaled[:, 1], adsorbent, scaled[:, 2]]
+        )
+        return [smiles, features.astype("float32")]
+    return [scaled[:, 0], scaled[:, 1], adsorbent, smiles, scaled]
+
+
+###############################################################################
+@pytest.mark.parametrize("model_class", [SCADSModel, SCADSAtomicModel])
+def test_untrained_model_never_starts_with_dead_output(model_class: type) -> None:
+    """A zero output has no gradient, so the model could never learn from it."""
+    model = model_class({"molecular_embedding_size": 64}, MODEL_METADATA).get_model(
+        model_summary=False
+    )
+    outputs = model(_random_inputs(model_class, 32), training=False)
+    assert np.all(outputs.detach().cpu().numpy() > 0.0)
+
+
+###############################################################################
+def test_learning_rate_schedule_lasts_epochs_not_batches() -> None:
+    configuration = {
+        "use_lr_scheduler": True,
+        "initial_lr": 1e-3,
+        "target_lr": 1e-4,
+        "constant_steps": 5,
+        "decay_steps": 10,
+    }
+    model = SCADSModel(configuration, MODEL_METADATA).get_model(
+        model_summary=False, steps_per_epoch=20
+    )
+    schedule = model.optimizer._learning_rate
+    rates = [float(schedule(epoch * 20)) for epoch in (0, 4, 10, 15, 30)]
+    assert rates == pytest.approx([1e-3, 1e-3, 5.5e-4, 1e-4, 1e-4], rel=1e-3)

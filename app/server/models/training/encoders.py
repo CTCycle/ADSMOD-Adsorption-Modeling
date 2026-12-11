@@ -220,7 +220,9 @@ class QDecoder(keras.layers.Layer):
             layer = layer * t_scale
 
         output = self.Q_output(layer)
-        output = activations.relu(output)
+        # Not ReLU: a ReLU output can start at zero for every sample and, having
+        # no gradient there, never recover.
+        output = activations.softplus(output)
 
         return output
 

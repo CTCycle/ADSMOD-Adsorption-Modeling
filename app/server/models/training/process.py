@@ -218,7 +218,9 @@ class TrainingProcessRunner:
         checkpoint_path = self.model_serializer.create_checkpoint_folder()
 
         wrapper = model_builder(configuration, metadata.model_dump())
-        model = wrapper.get_model(model_summary=True)
+        model = wrapper.get_model(
+            model_summary=True, steps_per_epoch=len(train_dataset)
+        )
 
         trainer = ModelTraining(configuration, metadata.model_dump())
         model, history = trainer.train_model(

@@ -82,7 +82,9 @@ class SCADSModel:
         )
 
     # -------------------------------------------------------------------------
-    def compile_model(self, model: Model, model_summary: bool = True) -> Model:
+    def compile_model(
+        self, model: Model, model_summary: bool = True, steps_per_epoch: int = 1
+    ) -> Model:
         initial_lr = (
             self.configuration.get("initial_lr")
             or self.configuration.get("initial_LR")
@@ -94,11 +96,15 @@ class SCADSModel:
             "use_lr_scheduler", False
         ) or self.configuration.get("use_scheduler", False)
         if use_scheduler:
-            constant_steps = self.configuration.get("constant_steps", 1000)
-            decay_steps = self.configuration.get("decay_steps", 1000)
+            # The user sets both lengths in epochs; the schedule counts batches.
+            constant_steps = self.configuration.get("constant_steps", 5)
+            decay_steps = self.configuration.get("decay_steps", 10)
             target_lr = self.configuration.get("target_lr", 0.0001)
             lr_schedule = LinearDecayLRScheduler(
-                initial_lr, constant_steps, decay_steps, target_lr
+                initial_lr,
+                constant_steps * steps_per_epoch,
+                decay_steps * steps_per_epoch,
+                target_lr,
             )
 
         opt = optimizers.AdamW(learning_rate=lr_schedule)  # type: ignore
@@ -112,7 +118,7 @@ class SCADSModel:
         return model
 
     # -------------------------------------------------------------------------
-    def get_model(self, model_summary: bool = True) -> Model:
+    def get_model(self, model_summary: bool = True, steps_per_epoch: int = 1) -> Model:
         molecular_embeddings = self.molecular_embeddings(
             self.adsorbates_input, self.adsorbents_input, self.chemo_input
         )
@@ -141,7 +147,7 @@ class SCADSModel:
             outputs=output,
             name="SCADS_model",
         )
-        model = self.compile_model(model, model_summary=model_summary)
+        model = self.compile_model(model, model_summary, steps_per_epoch)
 
         return model
 
@@ -209,7 +215,9 @@ class SCADSAtomicModel:
         )
 
     # -------------------------------------------------------------------------
-    def compile_model(self, model: Model, model_summary: bool = True) -> Model:
+    def compile_model(
+        self, model: Model, model_summary: bool = True, steps_per_epoch: int = 1
+    ) -> Model:
         initial_lr = (
             self.configuration.get("initial_lr")
             or self.configuration.get("initial_LR")
@@ -221,11 +229,15 @@ class SCADSAtomicModel:
             "use_lr_scheduler", False
         ) or self.configuration.get("use_scheduler", False)
         if use_scheduler:
-            constant_steps = self.configuration.get("constant_steps", 1000)
-            decay_steps = self.configuration.get("decay_steps", 1000)
+            # The user sets both lengths in epochs; the schedule counts batches.
+            constant_steps = self.configuration.get("constant_steps", 5)
+            decay_steps = self.configuration.get("decay_steps", 10)
             target_lr = self.configuration.get("target_lr", 0.0001)
             lr_schedule = LinearDecayLRScheduler(
-                initial_lr, constant_steps, decay_steps, target_lr
+                initial_lr,
+                constant_steps * steps_per_epoch,
+                decay_steps * steps_per_epoch,
+                target_lr,
             )
 
         opt = optimizers.AdamW(learning_rate=lr_schedule)  # type: ignore
@@ -239,7 +251,7 @@ class SCADSAtomicModel:
         return model
 
     # -------------------------------------------------------------------------
-    def get_model(self, model_summary: bool = True) -> Model:
+    def get_model(self, model_summary: bool = True, steps_per_epoch: int = 1) -> Model:
         adsorbent_index = keras.ops.cast(self.features_input[:, 2], "int32")
         chemometric_feature = self.features_input[:, 1]
         molecular_embeddings = self.molecular_embeddings(
@@ -272,13 +284,14 @@ class SCADSAtomicModel:
             layer = self.dropout(layer, training=False)
 
         output = self.output_head(layer)
-        output = activations.relu(output)
+        # Not ReLU, which can start dead: see QDecoder.
+        output = activations.softplus(output)
 
         model = Model(
             inputs=[self.adsorbates_input, self.features_input],
             outputs=output,
             name="SCADS_ATOMIC_MODEL",
         )
-        model = self.compile_model(model, model_summary=model_summary)
+        model = self.compile_model(model, model_summary, steps_per_epoch)
 
         return model

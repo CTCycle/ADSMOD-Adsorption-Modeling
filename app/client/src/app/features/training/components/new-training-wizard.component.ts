@@ -106,8 +106,8 @@ const LAST_PAGE_INDEX = 4;
                                         <div class="wizard-settings-grid wizard-settings-grid-tight">
                                             <adsmod-number-input label="Initial LR" [value]="initialLr()" [min]="minimum('initial_lr')" [max]="maximum('initial_lr')" [step]="0.00001" [precision]="6" (valueChange)="initialLrControl.setValue($event)" />
                                             <adsmod-number-input label="Target LR" [value]="targetLr()" [min]="minimum('target_lr')" [max]="maximum('target_lr')" [step]="0.000001" [precision]="7" (valueChange)="targetLrControl.setValue($event)" />
-                                            <adsmod-number-input label="Constant Steps" [value]="constantSteps()" [min]="minimum('constant_steps')" [max]="maximum('constant_steps')" [step]="1" [precision]="0" (valueChange)="constantStepsControl.setValue($event)" />
-                                            <adsmod-number-input label="Decay Steps" [value]="decaySteps()" [min]="minimum('decay_steps')" [max]="maximum('decay_steps')" [step]="1" [precision]="0" (valueChange)="decayStepsControl.setValue($event)" />
+                                            <adsmod-number-input label="Constant Epochs" [value]="constantSteps()" [min]="minimum('constant_steps')" [max]="maximum('constant_steps')" [step]="1" [precision]="0" (valueChange)="constantStepsControl.setValue($event)" />
+                                            <adsmod-number-input label="Decay Epochs" [value]="decaySteps()" [min]="minimum('decay_steps')" [max]="maximum('decay_steps')" [step]="1" [precision]="0" (valueChange)="decayStepsControl.setValue($event)" />
                                         </div>
                                     }
                                 </div>
@@ -225,8 +225,8 @@ const LAST_PAGE_INDEX = 4;
                                         @if (useLrScheduler()) {
                                             <span>Initial LR</span><strong>{{ initialLr() }}</strong>
                                             <span>Target LR</span><strong>{{ targetLr() }}</strong>
-                                            <span>Constant steps</span><strong>{{ constantSteps() }}</strong>
-                                            <span>Decay steps</span><strong>{{ decaySteps() }}</strong>
+                                            <span>Constant epochs</span><strong>{{ constantSteps() }}</strong>
+                                            <span>Decay epochs</span><strong>{{ decaySteps() }}</strong>
                                         }
                                     </div>
                                 </div>
