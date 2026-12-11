@@ -27,7 +27,7 @@ from server.services.modeling.models import (
 
 CONDITION_WARNING = 1e12
 CURVE_POINT_COUNT = 200
-MODEL_VERSION = "2.0"
+MODEL_VERSION = "2.1"
 
 
 ###############################################################################
@@ -389,6 +389,10 @@ class ModelSolver:
         if spec.key == "dual_site_langmuir":
             initial[0] = min(upper[0], max(lower[0], 10.0 / p_median))
             initial[2] = min(upper[2], max(lower[2], 0.1 / p_median))
+        elif spec.key == "redlich_peterson":
+            # Start where the denominator term equals 1 at the median pressure.
+            initial[0] = float(np.clip(2.0 * q_median / p_median, lower[0], upper[0]))
+            initial[1] = float(np.clip(p_median ** -initial[2], lower[1], upper[1]))
         return np.asarray(initial), np.asarray(lower), np.asarray(upper)
 
     # -------------------------------------------------------------------------
@@ -527,7 +531,7 @@ class ModelSolver:
             fit_sigma = sigma if weighting == "inverse_sigma" else None
 
             starts = [initial]
-            if parameter_count >= 3:
+            if parameter_count >= 3 or spec.key == "dubinin_radushkevich":
                 starts.extend(
                     [
                         np.clip(initial * 0.5, lower, upper),
@@ -556,6 +560,9 @@ class ModelSolver:
                     method=optimizer,
                     loss="linear",
                     x_scale="jac",
+                    # The default step is absolute below 1, far larger than
+                    # coefficients such as a D-R beta near 1e-9 mol^2/J^2.
+                    diff_step=float(np.sqrt(np.finfo(np.float64).eps)),
                     max_nfev=max_evaluations,
                     callback=(
                         lambda _result: (

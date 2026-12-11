@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from server.domain.fitting import ParameterBounds
 from server.services.modeling.fitting import FittingPipeline, ModelSolver, with_bounds
@@ -128,3 +129,56 @@ def test_temkin_warning_states_the_effective_data_derived_bound() -> None:
     result = _fit(MODEL_SPECS["temkin"], pressure, uptake)
 
     assert any(f"({1 / pressure.min():.6g})" in warning for warning in result.warnings)
+
+
+###############################################################################
+@pytest.mark.parametrize("optimizer", ["trf", "dogbox"])
+@pytest.mark.parametrize(
+    ("key", "true"),
+    [
+        # Coefficients far below 1 in canonical units (Pa, J/mol).
+        ("dubinin_radushkevich", [6.0, 5e-9]),
+        ("redlich_peterson", [1e-4, 3e-5, 0.9]),
+    ],
+)
+def test_small_coefficients_are_recovered(
+    key: str, true: list[float], optimizer: str
+) -> None:
+    pressure = np.geomspace(1e3, 1e6, 18)
+    saturation = 2e6
+    uptake = ModelSolver().models.evaluate(
+        key,
+        pressure,
+        np.array(true),
+        temperature_k=298.15,
+        pressure_basis="absolute",
+        saturation_pressure_pa=saturation,
+    )
+    # A deterministic 1% misfit keeps the covariance meaningful.
+    uptake = uptake * (1 + 0.01 * np.cos(np.arange(pressure.size)))
+
+    fit = ModelSolver().fit(
+        spec=MODEL_SPECS[key],
+        pressure=pressure,
+        uptake=uptake,
+        uncertainty=None,
+        temperature_k=298.15,
+        pressure_basis="absolute",
+        saturation_pressure_pa=saturation,
+        optimizer=optimizer,
+        max_evaluations=10_000,
+    )
+
+    assert fit.status == "success"
+    np.testing.assert_allclose(fit.parameters, true, rtol=0.1)
+    if key == "dubinin_radushkevich":
+        # Analytic Jacobian of q = qsat * exp(-beta * eps^2).
+        qsat, beta = fit.parameters
+        energy = (8.31446261815324 * 298.15 * np.log(saturation / pressure)) ** 2
+        shape = np.exp(-beta * energy)
+        jacobian = np.column_stack([shape, -qsat * energy * shape])
+        variance = np.sum((uptake - qsat * shape) ** 2) / (pressure.size - 2)
+        scale = np.array([qsat, beta])
+        scaled = jacobian * scale
+        expected = scale * np.sqrt(np.diag(np.linalg.inv(scaled.T @ scaled)) * variance)
+        np.testing.assert_allclose(fit.standard_errors, expected, rtol=1e-3)
