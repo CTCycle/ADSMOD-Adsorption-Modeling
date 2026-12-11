@@ -14,107 +14,80 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  UV_CACHE_DIR: ${{ github.workspace }}/runtimes/cache/uv
-  PIP_CACHE_DIR: ${{ github.workspace }}/runtimes/cache/pip
-  NPM_CONFIG_CACHE: ${{ github.workspace }}/runtimes/cache/npm
-  XDG_CACHE_HOME: ${{ github.workspace }}/runtimes/cache
-  PYTHONPYCACHEPREFIX: ${{ github.workspace }}/runtimes/cache/python
-  PYTEST_CACHE_DIR: ${{ github.workspace }}/runtimes/cache/pytest
-  PYTEST_ADDOPTS: --basetemp=${{ github.workspace }}/runtimes/cache/pytest-tmp
-  RUFF_CACHE_DIR: ${{ github.workspace }}/runtimes/cache/ruff
-  MYPY_CACHE_DIR: ${{ github.workspace }}/runtimes/cache/mypy
-  COVERAGE_FILE: ${{ github.workspace }}/runtimes/cache/coverage/.coverage
-  TMPDIR: ${{ github.workspace }}/runtimes/cache/temp
-  PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/runtimes/cache/playwright
+  UV_VERSION: "0.11.31"
+  ADSMOD_STORAGE_ROOT: ${{ github.workspace }}/runtimes/cache/ci-storage
 
+# ADSMOD is released for Windows x64 only, so every job runs there.
 jobs:
-  base-backend:
-    runs-on: ubuntu-latest
+  clean-launch:
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.14.7"
-      - name: Prepare canonical cache root
-        run: mkdir -p runtimes/cache/temp runtimes/cache/coverage
-      - uses: astral-sh/setup-uv@v6
-        with:
-          version: "0.11.31"
-      - name: Install base backend
-        run: uv sync --locked --project app/server --no-dev
-      - name: Validate base capability
+      - name: Test launcher cleanup
+        shell: pwsh
+        run: ./app/tests/launcher_cleanup.tests.ps1
+      - name: Launch from a clean checkout
+        shell: pwsh
         run: |
-          uv run --project app/server --no-dev python - <<'PY'
-          import json, sys, tempfile
-          from pathlib import Path
-          from fastapi.testclient import TestClient
-          from server.configurations.settings import AdsmodConfig
-          from server.app import create_app
-          assert 'server.services.ml_container' not in sys.modules
-          assert not any(name in sys.modules for name in ('torch', 'keras', 'sklearn'))
-          payload = json.loads(Path('data/adsmod.json').read_text())
-          with tempfile.TemporaryDirectory() as tmp:
-              payload['storage']['root'] = tmp
-              with TestClient(create_app(AdsmodConfig.model_validate(payload))) as client:
-                  capabilities = client.get('/api/v1/system/capabilities').json()
-                  assert capabilities['features']['datasets'] is True
-                  assert capabilities['features']['fitting'] is True
-                  assert capabilities['features']['machine_learning'] is False
-                  assert client.get('/api/v1/system/configuration').status_code == 200
-                  assert client.get('/api/v1/fitting/models').status_code == 200
-                  assert client.get('/api/v1/training/configuration').status_code == 404
-                  assert client.get('/api/v1/training/status').status_code == 404
-                  assert client.get('/api/v1/public-data/sources?check_health=false').status_code == 200
-                  assert client.get('/health/ready').json()['state'] == 'ready'
-          PY
+          $launcher = Start-Process pwsh -PassThru -NoNewWindow -ArgumentList '-NoProfile', '-File', 'setup_and_maintenance.ps1', '-Launch', '-NoBrowser'
+          $base = 'http://127.0.0.1:6045'
+          $deadline = (Get-Date).AddMinutes(20)
+          while ($true) {
+              try { if ((Invoke-RestMethod "$base/health/ready" -TimeoutSec 5).state -eq 'ready') { break } } catch { }
+              if ($launcher.HasExited) { throw "The launcher exited with code $($launcher.ExitCode) before ADSMOD was ready." }
+              if ((Get-Date) -gt $deadline) { throw 'ADSMOD was not ready in time.' }
+              Start-Sleep -Seconds 2
+          }
+          $features = (Invoke-RestMethod "$base/api/v1/system/capabilities").features
+          if (-not $features.fitting -or $features.machine_learning) { throw 'Unexpected capabilities in a Standard install.' }
+          if ((Invoke-WebRequest "$base/home").Content -notmatch '<adsmod-root') { throw 'The built client is not served.' }
+          taskkill /PID $launcher.Id /T /F
 
-  ml-backend:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+  backend:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONPATH: ${{ github.workspace }}/app
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.14.7"
-      - name: Prepare canonical cache root
-        run: mkdir -p runtimes/cache/temp runtimes/cache/coverage
       - uses: astral-sh/setup-uv@v6
         with:
-          version: "0.11.31"
+          version: ${{ env.UV_VERSION }}
       - name: Install ML-enabled development environment
         run: uv sync --locked --project app/server --extra ml --group dev
-      - name: Validate backend
+      - name: Lint
+        run: uv run --no-sync --project app/server ruff check --config app/server/pyproject.toml app/server app/tests app/scripts
+      - name: Test
+        run: uv run --no-sync --project app/server python -m pytest -c app/tests/pytest.ini app/tests --ignore app/tests/e2e -q --tb=short
+      - name: Check the committed API contract
         run: |
-          uv run --project app/server --extra ml --group dev ruff check --isolated app/server app/tests app/scripts
-          uv run --project app/server --extra ml --group dev python -m pytest -c app/tests/pytest.ini app/tests --ignore app/tests/e2e -q --tb=short
-          uv run --project app/server --extra ml --group dev python app/scripts/generate_openapi.py --config data/adsmod.json --output app/server/openapi/backend.json
-          uv run --project app/server --extra ml --group dev python app/scripts/generate_config_schema.py --output data/adsmod.schema.json
-          git diff --exit-code -- app/server/openapi/backend.json data/adsmod.schema.json
+          uv run --no-sync --project app/server python app/scripts/generate_openapi.py --output app/server/openapi/backend.json
+          git diff --exit-code -- app/server/openapi/backend.json
 
   frontend:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: app/client
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.13.0'
-      - name: Prepare canonical cache root
-        run: mkdir -p runtimes/cache/temp runtimes/cache/coverage
-      - working-directory: app/client
-        run: npm ci --no-audit --no-fund
-      - working-directory: app/client
-        run: npm run lint
-      - working-directory: app/client
-        run: npm test --if-present
-      - working-directory: app/client
-        run: npm run build
-      - name: Install Edge for browser layout validation
-        working-directory: app/client
-        run: npx playwright install --with-deps msedge
-      - name: Validate public data layouts and interactions
-        working-directory: app/client
-        env:
-          TMPDIR: /tmp
-        run: npm run browser:validate -- tests/visual/public-data-layout.spec.ts
+          node-version: "22.13.0"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+      # The client's development server reads its ports from the backend package.
+      - run: uv sync --locked --project ../server --no-dev
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Validate browser layouts and interactions
+        run: npm run browser:validate
