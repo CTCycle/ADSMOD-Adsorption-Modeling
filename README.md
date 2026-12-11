@@ -54,7 +54,7 @@ Set-Location ADSMOD-Adsorption-Modeling
 
 The batch launcher invokes PowerShell 7 in -Launch mode. On first use, it downloads the pinned Python, uv, and Node.js runtimes, installs the selected dependency profile, and builds the web client. This setup can take several minutes. Keep the console open while using ADSMOD; press Ctrl+C there to stop it.
 
-The default lightweight install includes the dataset, public data, fitting, and dashboard workspaces. To enable training and checkpoint workflows, install the optional deep learning packages from Settings > Deep learning; ADSMOD closes, installs them (a download of about 2 GB, with a CUDA-enabled PyTorch build) and restarts automatically. Initial setup and public-provider requests require network access.
+The default lightweight install includes the dataset, public data, fitting, and dashboard workspaces. To enable training and checkpoint workflows, install the optional deep learning packages from Settings > Deep learning; ADSMOD stays open while it installs them (a download of about 2 GB, with a CUDA-enabled PyTorch build). Initial setup and public-provider requests require network access.
 
 ## Workflows
 

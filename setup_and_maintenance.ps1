@@ -62,10 +62,11 @@ $BuildStateSchemaVersion = 2
 
 $PythonArchive = "python-$PythonVersion-embed-amd64.zip"
 $PythonUrl = "https://www.python.org/ftp/python/$PythonVersion/$PythonArchive"
+$UvVersion = "0.11.31"
 $UvUrl = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") {
-    "https://github.com/astral-sh/uv/releases/latest/download/uv-aarch64-pc-windows-msvc.zip"
+    "https://github.com/astral-sh/uv/releases/download/$UvVersion/uv-aarch64-pc-windows-msvc.zip"
 } else {
-    "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
+    "https://github.com/astral-sh/uv/releases/download/$UvVersion/uv-x86_64-pc-windows-msvc.zip"
 }
 $NodeVersion = "22.13.0"
 $NodeArchive = "node-v$NodeVersion-win-x64.zip"
@@ -351,12 +352,21 @@ function Wait-ForHealth {
     }
 }
 
+function Invoke-BackendPython([string[]]$Arguments) {
+    # A plain `uv run` would sync the environment, development tools included.
+    if (Test-BackendDependenciesCurrent) {
+        & $VenvPython @Arguments
+    } else {
+        & $UvExe run --locked --no-dev --project $BackendDir --python $PythonExe python @Arguments
+    }
+}
+
 function Import-Settings {
     if (-not (Test-PortableRuntimeFilesReady)) { Initialize-Runtimes }
     Set-RuntimeEnvironment
     Push-Location $RepoRoot
     try {
-        $runtimeOutput = @(& $UvExe run --project $BackendDir --python $PythonExe python -m server.runtime_config --json 2>&1)
+        $runtimeOutput = @(Invoke-BackendPython -Arguments @('-m', 'server.runtime_config', '--json') 2>&1)
         Assert-LastExitCode "loading environment runtime settings"
     } finally {
         Pop-Location
@@ -391,8 +401,6 @@ function Set-RuntimeEnvironment {
     $env:npm_config_cache = $NpmCacheDir
     $env:XDG_CACHE_HOME = $RuntimeCacheDir
     $env:UV_PROJECT_ENVIRONMENT = $VenvDir
-    # Lets the backend restart ADSMOD after Settings changes optional dependencies.
-    $env:ADSMOD_LAUNCHER = $PSCommandPath
     $env:PYTHONPYCACHEPREFIX = $PythonCacheDir
     $env:PYTEST_CACHE_DIR = $PytestCacheDir
     $env:PYTEST_ADDOPTS = "--basetemp=`"$PytestTempDir`""
@@ -1329,7 +1337,7 @@ function Start-Application {
         if ($script:BackendProcess.ExitCode -eq 0) {
             Write-Ok "ADSMOD stopped."
         } else {
-            Write-Warn "ADSMOD backend exited with code $($script:BackendProcess.ExitCode)."
+            throw "ADSMOD backend exited with code $($script:BackendProcess.ExitCode)."
         }
     }
     finally {
@@ -1381,7 +1389,7 @@ function Initialize-Database {
     Write-Step "Initializing database"
     Push-Location $RepoRoot
     try {
-        & $UvExe run --project $BackendDir --python $PythonExe python app/scripts/initialize_database.py
+        Invoke-BackendPython -Arguments @('app/scripts/initialize_database.py')
         Assert-LastExitCode "database initialization"
     } finally {
         Pop-Location
