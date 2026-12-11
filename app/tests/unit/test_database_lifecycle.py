@@ -352,7 +352,7 @@ def test_unknown_alembic_revision_is_rejected_without_schema_inference(
             ("unknown_revision",),
         )
 
-    with pytest.raises(DatabaseMigrationError, match="Recreate the database"):
+    with pytest.raises(DatabaseMigrationError, match="another version of ADSMOD"):
         migrator.migrate_database(sqlite_config(path))
 
     assert table_names(path) == {"alembic_version"}
@@ -559,7 +559,9 @@ def test_unknown_historical_revision_fails_closed_without_dropping_data(
             "INSERT INTO retained_user_data (id, value) VALUES (1, 'preserve')"
         )
 
-    with pytest.raises(MigratorDatabaseMigrationError, match="Recreate the database"):
+    with pytest.raises(
+        MigratorDatabaseMigrationError, match="another version of ADSMOD"
+    ):
         migrate_database(_sqlite_settings(str(path)))
 
     with sqlite3.connect(path) as connection:

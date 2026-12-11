@@ -122,9 +122,9 @@ def _validate_known_heads(current: tuple[str, ...], script: ScriptDirectory) -> 
             unknown.append(revision)
     if unknown:
         raise DatabaseMigrationError(
-            "Database revision is not supported by the current schema baseline: "
+            "The database was created by another version of ADSMOD (schema "
             + ", ".join(sorted(unknown))
-            + ". Recreate the database to use the current schema."
+            + ") and cannot be opened by this one. It has not been changed."
         )
     if len(current) > 1:
         raise DatabaseMigrationError(

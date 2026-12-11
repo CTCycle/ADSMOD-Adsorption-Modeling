@@ -11,6 +11,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 from server.configurations.settings import AdsmodConfig, DatabaseConfig, UserSettings
 from server.app import create_app
+from server.repositories.database.migrator import DatabaseMigrationError
 
 
 # Core runtime
@@ -53,11 +54,13 @@ def test_unavailable_database_returns_503_for_database_routes(
     tmp_path: Path, monkeypatch
 ) -> None:
     def fail(*args: Any, **kwargs: Any) -> None:
-        raise RuntimeError("unsupported schema")
+        raise DatabaseMigrationError("Made by another version.")
 
     monkeypatch.setattr(app_module, "prepare_database_for_startup", fail)
     with TestClient(create_app(_temporary_config(str(tmp_path)))) as client:
-        assert client.get("/api/v1/datasets/supported-units").status_code == 503
+        blocked = client.get("/api/v1/datasets/supported-units")
+        assert blocked.status_code == 503
+        assert blocked.json()["detail"].startswith("Made by another version.")
         assert client.get("/api/v1/system/capabilities").status_code == 200
         assert client.get("/api/v1/database/status").status_code != 503
 

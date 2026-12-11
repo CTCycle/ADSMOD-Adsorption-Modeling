@@ -36,6 +36,7 @@ from server.api.routes import register_core_routes, register_ml_routes
 from server.common.constants import FASTAPI_DESCRIPTION, FASTAPI_TITLE
 from server.common.path import resolve_storage_root
 from server.repositories.database.initializer import prepare_database_for_startup
+from server.repositories.database.migrator import DatabaseMigrationError
 from server.services.container import CoreServiceContainer
 from server.services.jobs import ServiceShuttingDown
 from server.services.system_status import SystemStatusSampler
@@ -110,6 +111,7 @@ class ApplicationRuntime:
     startup_settings: UserSettings
     deep_learning: DeepLearningManager
     database_ready: bool = False
+    database_error: str = "The configured database is unavailable."
     ml_container: LazyMlContainer | None = None
 
 
@@ -329,6 +331,8 @@ async def app_lifespan(application: FastAPI) -> AsyncIterator[None]:
             await application.state.core_container.public_data_sync.start()
     except Exception as exc:  # noqa: BLE001
         application.state.runtime.database_ready = False
+        if isinstance(exc, DatabaseMigrationError):  # its messages are for the user
+            application.state.runtime.database_error = str(exc)
         logger.warning(
             "Configured database is unavailable during startup (%s); database-dependent services are paused.",
             type(exc).__name__,
@@ -361,8 +365,8 @@ async def database_switch_admission(
         return JSONResponse(
             status_code=503,
             content={
-                "detail": "The configured database is unavailable; "
-                "open Database settings to repair or switch it."
+                "detail": f"{request.app.state.runtime.database_error} "
+                "Open Settings > Database to switch or repair it."
             },
         )
     gate: DatabaseRequestGate = request.app.state.database_request_gate
