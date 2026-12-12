@@ -300,6 +300,25 @@ describe('SettingsPageComponent automatic persistence', () => {
         }
     });
 
+    it('locks the last allowed extension so the stored list always matches the ticks', async () => {
+        const fixture = await createPage();
+        vi.useFakeTimers();
+        const boxes = Array.from(
+            fixture.nativeElement.querySelectorAll('.settings-choice input') as NodeListOf<HTMLInputElement>,
+        );
+        for (const box of boxes) {
+            box.click();
+            fixture.detectChanges();
+            await advanceAutosave();
+        }
+
+        expect(boxes.map((box) => box.checked)).toEqual([false, false, true]);
+        expect(boxes.map((box) => box.disabled)).toEqual([false, false, true]);
+        const written = JSON.parse(String(settingsWrites().at(-1)?.[1]?.body)) as UserSettings;
+        expect(written.datasets.allowed_extensions).toEqual(['.xlsx']);
+        expect(fixture.nativeElement.textContent).not.toContain('Correct the values to save.');
+    });
+
     it('removes runtime controls from the UI and runtime fields from saved settings', async () => {
         const fixture = await createPage();
         expect(fixture.nativeElement.querySelector('#settings-tab-runtime')).toBeNull();

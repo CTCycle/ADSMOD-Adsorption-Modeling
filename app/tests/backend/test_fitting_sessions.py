@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -289,6 +290,40 @@ def test_ineligible_experiments_can_be_skipped_explicitly(
     skipped = detail["configuration"]["skipped_experiments"]
     assert [item["name"] for item in skipped] == ["B"]
     assert detail["stale"] is False
+
+
+###############################################################################
+def test_cancelling_says_that_finished_fits_were_discarded(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dataset_id = _import(client)
+    service = client.app.state.core_container.fitting_service
+    original = service.pipeline.run
+    second_started = threading.Event()
+
+    def run(series: Any, request: Any, *, stop_event: Any = None) -> Any:
+        if series["isotherm_name"] == "B":
+            second_started.set()
+            assert stop_event.wait(30)
+        return original(series, request, stop_event=stop_event)
+
+    monkeypatch.setattr(service.pipeline, "run", run)
+    started = client.post(
+        "/api/v1/fitting/sessions",
+        json={"dataset_id": dataset_id, "name": "Stopped", "models": ["langmuir"]},
+    ).json()
+    assert second_started.wait(60)
+    assert client.delete(f"/api/v1/fitting/jobs/{started['job_id']}").is_success
+
+    url = f"/api/v1/fitting/sessions/{started['session_id']}"
+    deadline = time.monotonic() + 30
+    while not (detail := client.get(url).json())["log"]:
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    assert detail["status"] == "cancelled"
+    assert "discarded" in detail["message"]
+    assert detail["experiments"] == []
+    assert detail["log"][-1].startswith("[WARN] Discarded the fits of 1 finished")
 
 
 ###############################################################################

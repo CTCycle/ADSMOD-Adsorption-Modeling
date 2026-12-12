@@ -38,12 +38,12 @@ const buildDatasetKey = (dataset: DatasetSourceInfo): string => `${dataset.sourc
                                 <div class="wizard-card-body">
                                     <div class="wizard-settings-grid">
                                         <adsmod-number-input label="Sample Size" [value]="sampleSize()" [min]="minimum('dataset_sample_size')" [max]="maximum('dataset_sample_size')" [step]="0.01" [precision]="2" (valueChange)="sampleSizeControl.setValue($event)" />
-                                        <adsmod-number-input label="Validation %" [value]="validationSize()" [min]="minimum('dataset_validation_size')" [max]="maximum('dataset_validation_size')" [step]="0.05" [precision]="2" (valueChange)="validationSizeControl.setValue($event)" />
-                                        <adsmod-number-input label="SMILE Length" [value]="smileSequenceSize()" [min]="minimum('dataset_smile_sequence_size')" [max]="maximum('dataset_smile_sequence_size')" [step]="5" [precision]="0" (valueChange)="smileSequenceSizeControl.setValue($event)" />
+                                        <adsmod-number-input label="Validation fraction" [value]="validationSize()" [min]="minimum('dataset_validation_size')" [max]="maximum('dataset_validation_size')" [step]="0.05" [precision]="2" (valueChange)="validationSizeControl.setValue($event)" />
+                                        <adsmod-number-input label="SMILES length" [value]="smileSequenceSize()" [min]="minimum('dataset_smile_sequence_size')" [max]="maximum('dataset_smile_sequence_size')" [step]="5" [precision]="0" (valueChange)="smileSequenceSizeControl.setValue($event)" />
                                         <adsmod-number-input label="Min Measurements" [value]="minMeasurements()" [min]="minimum('dataset_min_measurements')" [max]="maximum('dataset_min_measurements')" [step]="1" [precision]="0" (valueChange)="minMeasurementsControl.setValue($event)" />
                                         <adsmod-number-input label="Max Measurements" [value]="maxMeasurements()" [min]="minimum('dataset_max_measurements')" [max]="maximum('dataset_max_measurements')" [step]="5" [precision]="0" (valueChange)="maxMeasurementsControl.setValue($event)" />
                                         <adsmod-number-input label="Max Pressure (kPa)" [value]="maxPressure()" [min]="minimum('dataset_max_pressure')" [max]="maximum('dataset_max_pressure')" [step]="100" [precision]="0" (valueChange)="maxPressureControl.setValue($event)" />
-                                        <adsmod-number-input label="Max Uptake (mol/g)" [value]="maxUptake()" [min]="minimum('dataset_max_uptake')" [max]="maximum('dataset_max_uptake')" [step]="1" [precision]="1" (valueChange)="maxUptakeControl.setValue($event)" />
+                                        <adsmod-number-input label="Max Uptake (mmol/g)" [value]="maxUptake()" [min]="minimum('dataset_max_uptake')" [max]="maximum('dataset_max_uptake')" [step]="1" [precision]="1" (valueChange)="maxUptakeControl.setValue($event)" />
                                     </div>
                                 </div>
                             </div>
@@ -86,11 +86,11 @@ const buildDatasetKey = (dataset: DatasetSourceInfo): string => `${dataset.sourc
                                     <div class="wizard-summary-grid">
                                         <span>Sample size</span><strong>{{ sampleSize() }}</strong>
                                         <span>Validation split</span><strong>{{ validationSize() }}</strong>
-                                        <span>SMILE length</span><strong>{{ smileSequenceSize() }}</strong>
+                                        <span>SMILES length</span><strong>{{ smileSequenceSize() }}</strong>
                                         <span>Min measurements</span><strong>{{ minMeasurements() }}</strong>
                                         <span>Max measurements</span><strong>{{ maxMeasurements() }}</strong>
                                         <span>Max pressure (kPa)</span><strong>{{ maxPressure() }}</strong>
-                                        <span>Max uptake (mol/g)</span><strong>{{ maxUptake() }}</strong>
+                                        <span>Max uptake (mmol/g)</span><strong>{{ maxUptake() }}</strong>
                                     </div>
                                 </div>
                             </div>

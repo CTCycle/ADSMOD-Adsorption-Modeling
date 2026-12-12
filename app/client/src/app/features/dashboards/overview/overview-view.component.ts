@@ -36,7 +36,7 @@ import { buildHistogramOption, buildRankingOption, CATEGORICAL_PALETTE, formatVa
             } @else {
                 <div class="overview-metrics" aria-label="Database composition">
                     <adsmod-metric-card label="Isotherms" [value]="count(data.isotherms)" />
-                    <adsmod-metric-card label="Measurements" [value]="count(data.observations)" />
+                    <adsmod-metric-card label="Adsorption measurements" [value]="count(data.observations)" />
                     <adsmod-metric-card label="Materials" [value]="count(data.materials)" />
                     <adsmod-metric-card label="Adsorbates" [value]="count(data.adsorbates)" />
                     <adsmod-metric-card label="Datasets" [value]="count(data.datasets)" />
@@ -68,7 +68,7 @@ import { buildHistogramOption, buildRankingOption, CATEGORICAL_PALETTE, formatVa
                         </ul>
                     </section>
                     <section class="console-card overview-panel full" aria-labelledby="overview-spans">
-                        <div class="panel-head"><h3 id="overview-spans">Measured spans by pressure basis</h3><span>canonical units; bases are never mixed</span></div>
+                        <div class="panel-head"><h3 id="overview-spans">Measured spans by pressure basis</h3><span>adsorption branch, canonical units; bases are never mixed</span></div>
                         <div class="data-table-frame">
                             <table class="data-table">
                                 <caption class="sr-only">Pressure, uptake and temperature spans per pressure basis</caption>

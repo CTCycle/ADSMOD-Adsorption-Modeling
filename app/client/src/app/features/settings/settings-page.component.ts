@@ -131,7 +131,7 @@ const SETTINGS_TABS: ReadonlyArray<SettingsTabInfo> = [
                     } @else if (draft; as settings) {
                         @if (activeTab === 'import') {
                             <section class="settings-section"><h3>File formats</h3><div class="settings-grid">
-                                <fieldset class="settings-field settings-field-wide"><legend class="settings-label">Allowed file extensions</legend><span class="settings-help">Supported formats only.</span><div class="settings-choice-row">@for (extension of extensions; track extension) { <label class="settings-choice"><input type="checkbox" [checked]="settings.datasets.allowed_extensions.includes(extension)" (change)="toggleExtension(settings, extension, $event)" /><span>{{ extension }}</span></label> }</div></fieldset>
+                                <fieldset class="settings-field settings-field-wide"><legend class="settings-label">Allowed file extensions</legend><span class="settings-help">Supported formats only. At least one stays selected.</span><div class="settings-choice-row">@for (extension of extensions; track extension) { <label class="settings-choice"><input type="checkbox" [checked]="settings.datasets.allowed_extensions.includes(extension)" [disabled]="isOnlySelection(settings.datasets.allowed_extensions, extension)" (change)="toggleExtension(settings, extension, $event)" /><span>{{ extension }}</span></label> }</div></fieldset>
                             </div></section>
                             <section class="settings-section"><h3>Column detection</h3><div class="settings-grid">
                                 <label class="settings-field" for="setting-detection-cutoff"><span class="settings-label">Detection confidence cutoff <strong>{{ percent(settings.datasets.column_detection_cutoff) }}</strong></span><input id="setting-detection-cutoff" type="range" min="0" max="1" step="0.01" [(ngModel)]="settings.datasets.column_detection_cutoff" (ngModelChange)="markChanged()" /><span class="settings-help">Column suggestions below this score are marked for manual mapping.</span></label>
@@ -165,7 +165,7 @@ const SETTINGS_TABS: ReadonlyArray<SettingsTabInfo> = [
                                 <div class="settings-toggle-row"><span><span class="settings-label">Enable automatic refresh</span><span class="settings-help">Refresh the selected NIST collections on a schedule.</span></span><adsmod-switch ariaLabel="Enable automatic refresh" [checked]="settings.public_data.auto_sync_enabled" (checkedChange)="settings.public_data.auto_sync_enabled = $event; markChanged()" /></div>
                             </div>
                             <div class="settings-grid">
-                                <fieldset class="settings-field settings-field-wide"><legend class="settings-label">NIST collections</legend><span class="settings-help">Pick at least one when refresh is on.</span><div class="settings-choice-row">@for (category of syncCategories; track category) { <label class="settings-choice"><input type="checkbox" [checked]="settings.public_data.auto_sync_categories.includes(category)" (change)="toggleCategory(settings, category, $event)" /><span>{{ categoryLabels[category] }}</span></label> }</div></fieldset>
+                                <fieldset class="settings-field settings-field-wide"><legend class="settings-label">NIST collections</legend><span class="settings-help">Pick at least one when refresh is on.</span><div class="settings-choice-row">@for (category of syncCategories; track category) { <label class="settings-choice"><input type="checkbox" [checked]="settings.public_data.auto_sync_categories.includes(category)" [disabled]="settings.public_data.auto_sync_enabled && isOnlySelection(settings.public_data.auto_sync_categories, category)" (change)="toggleCategory(settings, category, $event)" /><span>{{ categoryLabels[category] }}</span></label> }</div></fieldset>
                                 <label class="settings-field" for="setting-sync-interval"><span class="settings-label">Refresh interval (hours)</span><input id="setting-sync-interval" type="number" min="1" max="720" [(ngModel)]="settings.public_data.auto_sync_interval_hours" (ngModelChange)="markChanged()" /><span class="settings-help">Time between scheduled acquisitions.</span></label>
                                 <label class="settings-field" for="setting-sync-fraction"><span class="settings-label">Records per refresh <strong>{{ percent(settings.public_data.auto_sync_fraction) }}</strong></span><input id="setting-sync-fraction" type="range" min="0.01" max="1" step="0.01" [(ngModel)]="settings.public_data.auto_sync_fraction" (ngModelChange)="markChanged()" /><span class="settings-help">Fraction of each remote collection to request.</span></label>
                             </div></section>
@@ -493,6 +493,14 @@ export class SettingsPageComponent {
         this.errorMessage = '';
         this.statusMessage = '';
         this.scheduleAutosave();
+    }
+
+    /**
+     * Autosave stores every valid state, so emptying a required list one tick at a
+     * time would leave the last partial selection stored. Its last tick is locked.
+     */
+    protected isOnlySelection<T>(selected: readonly T[], item: T): boolean {
+        return selected.length === 1 && selected[0] === item;
     }
 
     protected toggleExtension(settings: UserSettings, extension: SettingExtension, event: Event): void {

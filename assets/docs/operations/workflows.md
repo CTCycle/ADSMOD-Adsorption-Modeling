@@ -1,6 +1,6 @@
 # ADSMOD User Workflows
 
-Last updated: 2026-12-11
+Last updated: 2026-12-12
 
 ## Main Navigation
 
@@ -54,8 +54,9 @@ acquires external data. The former `public-data` routes are not supported.
    experiments carry a "mix" tag) and their measurements in a worksheet table (or a plot with one
    series per species). Multi-species worksheets add Species and gas mole fraction (y) columns and a
    species selector. Experiments with a desorption branch add a Branch column and a branch filter, and
-   the plot draws each desorption branch as a separate dashed series. Fitting, dashboards and ML
-   training use the adsorption branch.
+   the plot draws each desorption branch as a separate dashed series. Fitting, dashboard series and ML
+   training use the adsorption branch, as do the dashboard overview's measurement counts and
+   pressure and uptake ranges.
 5. To correct data, choose Edit dataset: change dataset metadata, experiment name, material, species,
    temperature and units, or individual measurement values (including each measurement's gas mole
    fraction in multi-species experiments and its branch, which the worksheet shows while editing). Save changes validates everything,

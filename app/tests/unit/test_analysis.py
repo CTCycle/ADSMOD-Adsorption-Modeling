@@ -373,7 +373,7 @@ def test_distribution_and_overview_keep_pressure_bases_apart() -> None:
         overview.multi_species_isotherms,
     ) == (
         4,
-        11,
+        10,  # the one desorption point is not counted
         1,
     )
     assert overview.isotherms_by_source == {"nist": 2, "uploaded": 2}
@@ -381,6 +381,7 @@ def test_distribution_and_overview_keep_pressure_bases_apart() -> None:
     assert spans["relative"].pressure_unit == "1"
     assert spans["relative"].pressure_max == pytest.approx(0.5)
     assert spans["absolute"].pressure_max == pytest.approx(3e5)
+    assert sum(span.observations for span in overview.pressure_bases) == 10
     assert overview.top_materials[0].name == "Material A"
     assert sum(bin_.count for bin_ in overview.temperature_histogram) == 4
 

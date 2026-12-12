@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 
 from server.domain.fitting import (
+    DisplayUnits,
     ExperimentFitRequest,
     ModelDefinition,
     ModelParameterDefinition,
@@ -411,8 +412,27 @@ class ModelSolver:
         optimal: np.ndarray,
         lower: np.ndarray,
         upper: np.ndarray,
+        *,
+        pressure_basis: str,
+        display_units: DisplayUnits | None,
     ) -> list[str]:
-        """Flag fitted parameters that ended on a search bound."""
+        """Flag fitted parameters that ended on a search bound.
+
+        Bounds are quoted in the units the fitted values are displayed in.
+        """
+        relative = pressure_basis == "relative"
+        pressure_unit = "Pa" if display_units is None else display_units.pressure
+        pressure_unit = "1" if relative else pressure_unit
+        uptake_unit = "mol/kg" if display_units is None else display_units.uptake
+        p_factor = pressure_factor(
+            pressure_unit, "relative" if relative else "absolute"
+        )
+        _, q_factor, _ = UnitRegistry.uptake_factor_to_mol_kg(uptake_unit, None)
+        fitted = {
+            parameter.name: float(value)
+            for parameter, value in zip(spec.parameters, optimal, strict=True)
+        }
+        related = fitted.get("n", fitted.get("beta", 1.0))
         warnings: list[str] = []
         for parameter, value, low, high in zip(
             spec.parameters, optimal, lower, upper, strict=True
@@ -423,9 +443,34 @@ class ModelSolver:
             for side, bound in (("lower", low), ("upper", high)):
                 scale = abs(bound) if bound != 0 else span
                 if abs(value - bound) <= 1e-6 * scale:
+                    shown = parameter_to_display(
+                        parameter,
+                        float(bound),
+                        pressure_factor_value=p_factor,
+                        uptake_factor_value=q_factor,
+                        related_value=related,
+                    )
+                    unit = parameter_unit(
+                        parameter,
+                        pressure_unit=pressure_unit,
+                        uptake_unit=uptake_unit,
+                        related_value=related,
+                    )
+                    quoted = f"{shown:.6g}" if unit == "1" else f"{shown:.6g} {unit}"
+                    # Temkin's affinity floor comes from the data, not the catalog.
+                    if (
+                        spec.key == "temkin"
+                        and parameter.unit_kind == "pressure^-1"
+                        and side == "lower"
+                        and bound > parameter.lower
+                    ):
+                        quoted += (
+                            ", the reciprocal of the smallest pressure, "
+                            "which keeps uptake non-negative"
+                        )
                     warnings.append(
                         f"Parameter '{parameter.name}' reached its {side} search "
-                        f"bound ({bound:.6g}); the estimate is constrained by "
+                        f"bound ({quoted}); the estimate is constrained by "
                         "the search interval."
                     )
                     break
@@ -499,6 +544,7 @@ class ModelSolver:
         optimizer: str,
         max_evaluations: int,
         weighting: str = "unweighted",
+        display_units: DisplayUnits | None = None,
         stop_event: Any | None = None,
     ) -> FitComputation:
         raise_if_cancelled(stop_event)
@@ -623,7 +669,16 @@ class ModelSolver:
                 residuals=uptake - predicted,
                 observation_count=pressure.size,
             )
-            warnings.extend(self._bound_warnings(spec, optimal, lower, upper))
+            warnings.extend(
+                self._bound_warnings(
+                    spec,
+                    optimal,
+                    lower,
+                    upper,
+                    pressure_basis=pressure_basis,
+                    display_units=display_units,
+                )
+            )
 
             if spec.key == "dual_site_langmuir" and optimal[0] < optimal[2]:
                 permutation = np.array([2, 3, 0, 1])
@@ -824,6 +879,7 @@ class FittingPipeline:
                     optimizer=request.optimizer,
                     max_evaluations=request.max_evaluations,
                     weighting=request.weighting,
+                    display_units=request.display_units,
                     stop_event=stop_event,
                 )
             )

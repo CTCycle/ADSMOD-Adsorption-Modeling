@@ -116,6 +116,25 @@ describe('DatasetEditSession', () => {
         expect(session.issueFor('observation', 101, 'pressure_original')).toBeUndefined();
         expect(session.issues()).toHaveLength(3);
     });
+    it('keeps unreadable cell text and flags it before any save', () => {
+        const session = new DatasetEditSession();
+        session.start();
+        const point = row(101, 0.1);
+
+        session.setObservationValue(experiment.id, point, 'pressure_original', NaN, at, '0.1.5');
+        // A stored blank must not swallow unreadable text as "no change".
+        session.setObservationValue(experiment.id, point, 'gas_mole_fraction', NaN, at, 'half');
+
+        expect(session.observationText(point, 'pressure_original')).toBe('0.1.5');
+        expect(session.observationText(point, 'gas_mole_fraction')).toBe('half');
+        expect(session.observationError(101, 'pressure_original')).toBe('Enter a finite value of zero or more.');
+        expect(session.observationError(101, 'gas_mole_fraction')).not.toBeNull();
+        expect(session.validateLocally()).toHaveLength(2);
+
+        session.setObservationValue(experiment.id, point, 'pressure_original', 0.2, at, '0.2');
+        expect(session.observationText(point, 'pressure_original')).toBe('0.2');
+        expect(session.observationError(101, 'pressure_original')).toBeNull();
+    });
 });
 
 describe('unsavedChangesGuard', () => {

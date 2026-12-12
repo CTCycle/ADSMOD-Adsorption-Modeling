@@ -75,6 +75,7 @@ class ExperimentFitRequest(BaseModel):
     max_evaluations: int
     weighting: Literal["unweighted", "inverse_sigma"]
     model_bounds: dict[str, dict[str, ParameterBounds]]
+    display_units: DisplayUnits = Field(default_factory=DisplayUnits)
 
 
 ###############################################################################

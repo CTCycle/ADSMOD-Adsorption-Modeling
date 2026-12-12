@@ -6,7 +6,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from server.domain.fitting import ParameterBounds
+from server.domain.fitting import DisplayUnits, ParameterBounds
 from server.services.modeling.fitting import FittingPipeline, ModelSolver, with_bounds
 from server.services.modeling.models import MODEL_SPECS, langmuir
 
@@ -127,8 +127,24 @@ def test_temkin_warning_states_the_effective_data_derived_bound() -> None:
     uptake = 0.4 * np.log1p(1e-6 * pressure) + 0.05
 
     result = _fit(MODEL_SPECS["temkin"], pressure, uptake)
+    shown = ModelSolver().fit(
+        spec=MODEL_SPECS["temkin"],
+        pressure=pressure,
+        uptake=uptake,
+        uncertainty=None,
+        temperature_k=298.15,
+        pressure_basis="absolute",
+        saturation_pressure_pa=None,
+        optimizer="trf",
+        max_evaluations=2000,
+        display_units=DisplayUnits(pressure="bar", uptake="mmol/g"),
+    )
 
-    assert any(f"({1 / pressure.min():.6g})" in warning for warning in result.warnings)
+    for fit, quoted in (
+        (result, f"({1 / pressure.min():.6g} Pa⁻¹, the reciprocal"),
+        (shown, f"({1e5 / pressure.min():.6g} bar⁻¹, the reciprocal"),
+    ):
+        assert any(quoted in warning for warning in fit.warnings), fit.warnings
 
 
 ###############################################################################

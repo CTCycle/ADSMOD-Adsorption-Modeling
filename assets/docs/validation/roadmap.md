@@ -1,6 +1,6 @@
 # ADSMOD validation campaign
 
-Last updated: 2026-12-11
+Last updated: 2026-12-12
 
 ## Purpose
 
@@ -33,8 +33,8 @@ Use these distinctions for every slice:
   an observed product failure.
 
 Prefer source tests, generated contracts, and hosted CI links as evidence
-anchors. Retain a screenshot, provider response, or raw run artifact only when
-it supports a current claim that cannot be reproduced from the repository.
+anchors. Record what a manual or live run proved, and its limits, as text in the
+ledger.
 
 ## Ordered campaign
 
@@ -90,11 +90,8 @@ slice and its adjacent regression, then update the ledger.
   ledger or the relevant architecture, runtime, operations, or UI document.
 - Put reusable implementation checks in `app/tests` or the relevant package
   test suite, not in a dated QA report.
-- Use `assets/QA/validation/<concept>/` (the ledger concept the evidence supports) only for durable evidence that is not
-  represented by source tests, generated contracts, or hosted CI.
-- Do not commit duplicate screenshots, generated contract copies, raw logs, or
-  per-run narrative files when the underlying source and a concise ledger entry
-  are sufficient.
+- Do not commit screenshots, generated contract copies, raw logs, helper
+  scripts, or per-run narrative files. `assets/QA/` is Git-ignored local output.
 - Never store credentials, tokens, or machine-specific secrets in evidence.
 
 ## Revalidation map

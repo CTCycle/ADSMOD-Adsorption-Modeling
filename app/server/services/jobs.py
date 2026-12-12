@@ -410,6 +410,14 @@ class JobManager:
         return state.stop_requested
 
     # -------------------------------------------------------------------------
+    def withdraw_stop(self, job_id: str) -> None:
+        """Let a job whose work finished before a stop took effect record completion."""
+        with self.lock:
+            state = self.jobs.get(job_id)
+        if state:
+            state.update(stop_requested=False)
+
+    # -------------------------------------------------------------------------
     def update_progress(self, job_id: str, progress: float) -> None:
         with self.lock:
             state = self.jobs.get(job_id)

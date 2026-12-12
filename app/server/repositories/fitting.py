@@ -139,7 +139,10 @@ class FittingRepository:
     def cancel_session(
         self,
         session_id: int,
-        message: str = "Fitting cancelled.",
+        message: str = (
+            "Fitting cancelled. No results were saved; "
+            "any finished fits were discarded."
+        ),
         log: list[str] | None = None,
     ) -> bool:
         return self._finish(session_id, "cancelled", message, log)

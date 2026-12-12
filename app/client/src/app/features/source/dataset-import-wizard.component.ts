@@ -7,12 +7,17 @@ import {
     Component,
     ElementRef,
     EventEmitter,
+    Injector,
     Input,
     OnInit,
     Output,
     ViewChild,
+    afterNextRender,
     computed,
+    effect,
+    inject,
     signal,
+    untracked,
 } from '@angular/core';
 import type {
     DatasetImportResponse,
@@ -86,6 +91,8 @@ export function observationIssues(
     template: `
         <div class="dataset-modal-backdrop">
             <section
+                #dialog
+                tabindex="-1"
                 class="import-wizard"
                 role="dialog"
                 aria-modal="true"
@@ -414,6 +421,9 @@ export function observationIssues(
     `,
     styles: [
         `
+            .import-wizard:focus {
+                outline: none;
+            }
             .import-wizard {
                 width: min(1240px, 96vw);
                 max-height: 94vh;
@@ -679,6 +689,8 @@ export class DatasetImportWizardComponent implements OnInit, AfterViewInit {
     /** Emitted with the new dataset id when the user chooses to explore it. */
     @Output() readonly explore = new EventEmitter<number>();
     @ViewChild('closeButton') private closeButton?: ElementRef<HTMLButtonElement>;
+    @ViewChild('dialog') private dialog?: ElementRef<HTMLElement>;
+    private readonly injector = inject(Injector);
 
     protected readonly stepLabels = [
         'Preview',
@@ -897,6 +909,24 @@ export class DatasetImportWizardComponent implements OnInit, AfterViewInit {
             loading: false,
             error: null,
         };
+    }
+
+    constructor() {
+        // A step change or a running request removes or disables the pressed button.
+        effect(() => {
+            this.step();
+            this.busy();
+            untracked(() => afterNextRender(() => this.keepFocusInDialog(), { injector: this.injector }));
+        });
+    }
+
+    /** Focus left on the page would lose the dialog's Tab trap and Escape. */
+    private keepFocusInDialog(): void {
+        const dialog = this.dialog?.nativeElement;
+        const active = document.activeElement;
+        if (dialog && (!dialog.contains(active) || active?.matches(':disabled'))) {
+            dialog.focus();
+        }
     }
 
     ngAfterViewInit(): void {

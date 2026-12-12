@@ -10,7 +10,10 @@ import time
 import pytest
 import importlib
 import os
+from types import SimpleNamespace
 from typing import Any
+from server.models.training.state import TrainingState
+from server.services import training
 from server.services.jobs import JobManager, ServiceShuttingDown
 
 
@@ -229,6 +232,56 @@ def test_process_cancellation_preserves_cancelled_status() -> None:
 
     assert status["status"] == "cancelled"
     assert manager.processes == {}
+
+
+# Training stop
+###############################################################################
+@pytest.mark.parametrize(
+    ("all_epochs", "expected"), [(True, "completed"), (False, "cancelled")]
+)
+def test_stop_after_the_last_training_epoch_records_completion(
+    monkeypatch: pytest.MonkeyPatch, all_epochs: bool, expected: str
+) -> None:
+    manager = JobManager()
+    recorded: list[str] = []
+    training_manager = SimpleNamespace(
+        state=TrainingState(),
+        handle_job_completion=lambda _job, status, _result, _error: recorded.append(
+            status
+        ),
+    )
+    worker = SimpleNamespace(
+        process=None,
+        start=lambda **_kwargs: None,
+        is_alive=lambda: False,
+        cleanup=lambda: None,
+    )
+    monkeypatch.setattr(training, "ProcessWorker", lambda: worker)
+    runner = training.TrainingJobRunner(
+        SimpleNamespace(worker=None, finish_session=lambda: None),
+        manager,
+        training_manager,
+        config=SimpleNamespace(
+            application=SimpleNamespace(jobs=SimpleNamespace(polling_interval=1.0))
+        ),
+        process_context={},
+    )
+
+    def monitor(job_id: str, _worker: Any, stop_timeout_seconds: float) -> dict:
+        # The stop lands after the worker has already produced its result.
+        assert manager.cancel_job(job_id)
+        return {"success": True, "all_epochs": all_epochs}
+
+    monkeypatch.setattr(runner, "monitor_training_process", monitor)
+    job_id = manager.start_job(
+        "training",
+        runner.run_process_job,
+        kwargs={"process_kwargs": {"stop_timeout_seconds": 5.0}},
+    )
+    _wait_for_cleanup(manager, job_id)
+
+    assert manager.get_job_status(job_id)["status"] == expected
+    assert recorded == [expected]
 
 
 # Ml runtime backend

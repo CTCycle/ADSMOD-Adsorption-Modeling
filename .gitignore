@@ -14,9 +14,7 @@ app/ml_client/logs/
 app/ml_client/*.local
 # Portable runtimes and the single disposable cache hierarchy
 runtimes/**
-assets/QA/**
-!assets/QA/validation/
-!assets/QA/validation/**
+assets/QA/
 .playwright-mcp/
 
 # Python

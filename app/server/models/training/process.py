@@ -166,7 +166,8 @@ class TrainingProcessRunner:
         self.log(f"Training device: {active}.")
 
     # -------------------------------------------------------------------------
-    def start_training(self, configuration: dict[str, Any]) -> None:
+    def start_training(self, configuration: dict[str, Any]) -> bool:
+        """Train and save; report whether every requested epoch ran."""
         dataset_label = self.data_serializer.normalize_dataset_label(
             configuration.get("dataset_label")
         )
@@ -237,6 +238,7 @@ class TrainingProcessRunner:
         )
 
         save(model, history)
+        return history["epochs"] >= int(configuration.get("epochs", 10))
 
     # -------------------------------------------------------------------------
     def save_checkpoint(
@@ -253,7 +255,7 @@ class TrainingProcessRunner:
         )
 
     # -------------------------------------------------------------------------
-    def resume_training(self, checkpoint: str, additional_epochs: int) -> None:
+    def resume_training(self, checkpoint: str, additional_epochs: int) -> bool:
         (
             model,
             train_config,
@@ -336,6 +338,7 @@ class TrainingProcessRunner:
         )
 
         save(model, history)
+        return history["epochs"] >= total_epochs
 
 
 ###############################################################################
@@ -375,16 +378,25 @@ def run_training_process(
             runner.log(
                 f"Resuming training from checkpoint {checkpoint} for {additional_epochs} additional epochs."
             )
-            runner.resume_training(checkpoint, additional_epochs)
+            all_epochs = runner.resume_training(checkpoint, additional_epochs)
             put_worker_result(
-                result_queue, {"result": {"success": True, "checkpoint": checkpoint}}
+                result_queue,
+                {
+                    "result": {
+                        "success": True,
+                        "all_epochs": all_epochs,
+                        "checkpoint": checkpoint,
+                    }
+                },
             )
             return
         if configuration is None:
             raise ValueError("Training configuration is required.")
         runner.log("Starting training session.")
-        runner.start_training(configuration)
-        put_worker_result(result_queue, {"result": {"success": True}})
+        all_epochs = runner.start_training(configuration)
+        put_worker_result(
+            result_queue, {"result": {"success": True, "all_epochs": all_epochs}}
+        )
     except WorkerInterrupted:
         put_worker_result(result_queue, {"result": {}})
     except Exception as exc:  # noqa: BLE001

@@ -1,6 +1,6 @@
 # ADSMOD Project Overview
 
-Last updated: 2026-12-11
+Last updated: 2026-12-12
 
 ## Purpose
 
@@ -45,12 +45,9 @@ anchors, and revalidation paths without becoming a chronological report.
 [`validation/roadmap.md`](validation/roadmap.md) is the durable digest of the
 long-term validation campaign, its stable slice IDs, evidence rules, and
 dependency order. The current execution ledger remains in
-[`project_status_ledger.md`](project_status_ledger.md). Retained evidence that
-cannot be reproduced from source tests, generated contracts, or hosted CI may
-live under `assets/QA/validation/<concept>/`, named after a concept in the ledger;
-[its index](../QA/validation/README.md) lists what is kept. That directory is an evidence vault,
-not a second status catalog. Duplicate logs, screenshots, generated snapshots,
-and per-run narratives should not be added there.
+[`project_status_ledger.md`](project_status_ledger.md), which also summarizes
+what past runs proved and which findings are still open. Run reports, logs, and
+captures are not versioned: `assets/QA/` is Git-ignored local output.
 
 ### Architecture
 

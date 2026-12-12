@@ -28,7 +28,7 @@ import {
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { ChartComponent } from '../dashboards/components/chart.component';
 import { DatasetDeleteDialogComponent } from './dataset-delete-dialog.component';
-import { DatasetEditSession, type WorksheetLocation } from './dataset-edit-session';
+import { DatasetEditSession, type WorksheetTarget } from './dataset-edit-session';
 import { buildPlotSeries } from './plot-series';
 import { DATASET_SOURCES } from '../../shared/utils/dataset-source';
 import { ExperimentMetaComponent } from './experiment-meta.component';
@@ -314,7 +314,7 @@ export class DatasetDetailsPageComponent implements HasUnsavedChanges {
     protected readonly selected = signal<ExperimentSummary | null>(null);
     protected readonly pane = signal<PaneView>('table');
     protected readonly refreshKey = signal(0);
-    protected readonly focusLocation = signal<WorksheetLocation | null>(null);
+    protected readonly focusLocation = signal<WorksheetTarget | null>(null);
     protected readonly pendingDelete = signal<DatasetSummary | null>(null);
     protected readonly cancelConfirmOpen = signal(false);
     protected readonly saveError = signal('');
@@ -496,8 +496,10 @@ export class DatasetDetailsPageComponent implements HasUnsavedChanges {
     protected async goToIssue(issue: DatasetEditIssue): Promise<void> {
         if (issue.experiment_id === null) return;
         await this.selectById(issue.experiment_id);
-        const location = issue.observation_id === null ? null : this.session.observationLocation(issue.observation_id);
-        this.focusLocation.set(location?.location ?? null);
+        const { observation_id: observationId, field } = issue;
+        const location = observationId === null ? null : this.session.observationLocation(observationId);
+        // A new object each time, so asking for the same cell again still moves there.
+        this.focusLocation.set(observationId === null || !location ? null : { ...location.location, observationId, field });
     }
 
     protected issueLabel(issue: DatasetEditIssue): string {

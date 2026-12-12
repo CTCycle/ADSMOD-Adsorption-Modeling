@@ -302,10 +302,16 @@ class TrainingJobRunner:
             )
 
             if self.job_manager.should_stop(job_id):
-                self.training_manager.handle_job_completion(
-                    job_id, "cancelled", None, None
+                if not result.get("all_epochs"):
+                    self.training_manager.handle_job_completion(
+                        job_id, "cancelled", None, None
+                    )
+                    return {}
+                # The stop came too late: the full checkpoint is already saved.
+                self.job_manager.withdraw_stop(job_id)
+                self.training_manager.state.add_log(
+                    "Stop arrived after the last epoch; the run had already finished."
                 )
-                return {}
 
             self.training_manager.handle_job_completion(
                 job_id, "completed", result, None

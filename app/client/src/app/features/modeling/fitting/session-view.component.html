@@ -154,7 +154,7 @@
         </section>
     } @empty {
         @if (!running()) {
-            <p class="note">This session has no fitted results{{ session.status === 'cancelled' ? ' because it was cancelled' : '' }}.</p>
+            <p class="note">This session has no fitted results{{ session.status === 'cancelled' ? ' because it was cancelled. Fits finished before the cancellation were discarded' : '' }}.</p>
         }
     }
     @if (session.experiments.length > experimentPageSizes[0]) {

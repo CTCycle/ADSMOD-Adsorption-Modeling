@@ -1,6 +1,6 @@
 # ADSMOD quality gates
 
-Last updated: 2026-12-11
+Last updated: 2026-12-12
 
 ## Python
 
@@ -37,3 +37,14 @@ full-model validation, runtime application, restart indicators, and the actual
 Settings page at desktop and narrow widths. For database configuration,
 verify protected file persistence, connection testing, and switching or
 rollback behavior for the available backend profile.
+
+## Manual browser passes
+
+- Run against an isolated `ADSMOD_STORAGE_ROOT`, never the user's data, and
+  delete it afterwards.
+- Rebuild the frontend first; a stale `dist` hides recent changes.
+- Embedded automation browsers may auto-decline native `confirm()` and offer no
+  file chooser. Hand files to the real file input through a `DataTransfer`
+  object and report those paths as not exercised natively.
+- Check scientific results against synthetic data with known parameters, not
+  success messages (for example Langmuir `q = qsat·K·P / (1 + K·P)`).

@@ -30,6 +30,12 @@ export interface WorksheetLocation {
     index: number;
 }
 
+/** A worksheet cell to bring into view and focus. */
+export interface WorksheetTarget extends WorksheetLocation {
+    observationId: number;
+    field: string;
+}
+
 interface ExperimentDraft {
     label: string;
     fields: Partial<Record<ExperimentField, Value>>;
@@ -41,6 +47,8 @@ interface ObservationDraft {
     experimentId: number;
     location: WorksheetLocation;
     fields: ObservationDraftFields;
+    /** Text of cells that do not read as a number, kept so it can be corrected. */
+    unreadable: Partial<Record<ObservationField, string>>;
 }
 
 const NONNEGATIVE_FIELDS: readonly ObservationField[] = ['pressure_original', 'uptake_original'];
@@ -187,12 +195,32 @@ export class DatasetEditSession {
         field: ObservationField,
         value: number | null,
         location: WorksheetLocation,
+        typed = '',
     ): void {
-        this.updateObservation(experimentId, row, location, (fields) => {
-            if (sameValue(value, row[field])) delete fields[field];
+        this.updateObservation(experimentId, row, location, (fields, unreadable) => {
+            // Strict equality keeps NaN (unreadable text) apart from a stored blank.
+            if (value === row[field]) delete fields[field];
             else fields[field] = value;
+            if (Number.isNaN(value)) unreadable[field] = typed;
+            else delete unreadable[field];
         });
         this.clearIssue('observation', row.id, field);
+    }
+
+    /** What a worksheet cell shows: the stored or edited number, or the unreadable text. */
+    observationText(row: ObservationRow, field: ObservationField): string {
+        const typed = this.observations().get(row.id)?.unreadable[field];
+        if (typed !== undefined) return typed;
+        const value = this.observationValue(row, field);
+        return value === null || value === undefined ? '' : String(value);
+    }
+
+    /** Why a cell is invalid: a rejected save, or the edit it currently holds. */
+    observationError(rowId: number, field: ObservationField): string | null {
+        const issue = this.issueFor('observation', rowId, field);
+        if (issue) return issue.message;
+        const pending = this.observations().get(rowId)?.fields[field];
+        return pending === undefined ? null : observationProblem(field, pending);
     }
 
     observationBranch(row: ObservationRow): ObservationBranch {
@@ -211,14 +239,15 @@ export class DatasetEditSession {
         experimentId: number,
         row: ObservationRow,
         location: WorksheetLocation,
-        change: (fields: ObservationDraftFields) => void,
+        change: (fields: ObservationDraftFields, unreadable: ObservationDraft['unreadable']) => void,
     ): void {
         this.observations.update((current) => {
             const next = new Map(current);
             const fields = { ...(next.get(row.id)?.fields ?? {}) };
-            change(fields);
+            const unreadable = { ...(next.get(row.id)?.unreadable ?? {}) };
+            change(fields, unreadable);
             if (Object.keys(fields).length) {
-                next.set(row.id, { experimentId, location, fields });
+                next.set(row.id, { experimentId, location, fields, unreadable });
             } else {
                 next.delete(row.id);
             }

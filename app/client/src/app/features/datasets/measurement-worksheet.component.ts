@@ -1,11 +1,11 @@
 // Copyright © 2023 Thomas Virdis
 // Licensed under the MIT License.
 
-import { Component, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import type { ExperimentSummary, ObservationBranch, ObservationRow } from '../../models/dataset.model';
 import { fetchObservations } from '../../services/dataset.service';
 import { DataPaginationComponent } from '../../shared/components/data-pagination/data-pagination.component';
-import type { DatasetEditSession, ObservationField, WorksheetLocation } from './dataset-edit-session';
+import type { DatasetEditSession, ObservationField, WorksheetLocation, WorksheetTarget } from './dataset-edit-session';
 
 export const WORKSHEET_PAGE_SIZE = 100;
 const EDITABLE: readonly ObservationField[] = ['pressure_original', 'uptake_original'];
@@ -99,6 +99,7 @@ export function exact(value: number | null): string {
                                     @if (editing()) {
                                         <select
                                             class="cell-input cell-select"
+                                            [attr.data-cell]="row.id + ':branch'"
                                             [attr.aria-label]="'Branch for measurement ' + rowNumber(rowIndex)"
                                             [value]="session().observationBranch(row)"
                                             (change)="setRowBranch(row, $any($event.target).value, rowIndex)"
@@ -113,7 +114,7 @@ export function exact(value: number | null): string {
                             }
                             @if (multiSpecies()) { <td class="truncate-cell">{{ speciesName(row) }}</td> }
                             @for (field of editable(); track field; let column = $index) {
-                                <td class="num" [class.changed]="session().isObservationChanged(row.id, field)" [class.invalid]="!!session().issueFor('observation', row.id, field)">
+                                <td class="num" [class.changed]="session().isObservationChanged(row.id, field)" [class.invalid]="!!session().observationError(row.id, field)">
                                     @if (editing()) {
                                         <input
                                             class="cell-input"
@@ -122,10 +123,11 @@ export function exact(value: number | null): string {
                                             autocomplete="off"
                                             [attr.data-row]="rowIndex"
                                             [attr.data-col]="column"
+                                            [attr.data-cell]="row.id + ':' + field"
                                             [attr.aria-label]="columnLabel(field) + ' for measurement ' + rowNumber(rowIndex)"
-                                            [attr.aria-invalid]="!!session().issueFor('observation', row.id, field)"
-                                            [title]="session().issueFor('observation', row.id, field)?.message ?? ''"
-                                            [value]="exact(session().observationValue(row, field))"
+                                            [attr.aria-invalid]="!!session().observationError(row.id, field)"
+                                            [title]="session().observationError(row.id, field) ?? ''"
+                                            [value]="session().observationText(row, field)"
                                             (focus)="$any($event.target).select()"
                                             (change)="commit(row, field, $any($event.target).value, rowIndex)"
                                             (keydown)="navigate($event, row, field, rowIndex, column)"
@@ -205,6 +207,8 @@ export function exact(value: number | null): string {
             .cell-input:hover { border-color: var(--border-color); }
             .cell-input:focus { border-color: var(--focus-ring); outline: none; background: var(--surface); box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus-ring) 25%, transparent); }
             .worksheet-hint { margin: 0; color: var(--text-tertiary); font-size: 0.72rem; }
+            /* Holds the screen-reader caption, which would otherwise stretch the document and let "Go to" scroll the app shell. */
+            .worksheet-frame { position: relative; }
         `,
     ],
 })
@@ -216,7 +220,7 @@ export class MeasurementWorksheetComponent {
     /** Bump to reload the current page after a save. */
     readonly refreshKey = input(0);
     /** Worksheet position to bring into view (for "go to" links on validation issues). */
-    readonly focusLocation = input<WorksheetLocation | null>(null);
+    readonly focusLocation = input<WorksheetTarget | null>(null);
 
     protected readonly pageSize = WORKSHEET_PAGE_SIZE;
     protected readonly exact = exact;
@@ -248,7 +252,9 @@ export class MeasurementWorksheetComponent {
     protected readonly canonicalPressureUnit = computed(() => pressureUnitLabel(this.experiment().pressure_canonical_unit ?? 'Pa'));
 
     private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+    private readonly injector = inject(Injector);
     private requestId = 0;
+    private pendingCell: WorksheetTarget | null = null;
     private loadedExperiment: number | null = null;
 
     constructor() {
@@ -271,12 +277,15 @@ export class MeasurementWorksheetComponent {
             this.order();
             this.speciesFilter();
             this.branchFilter();
+            // Reload on every "go to", so the cell is focused once its page is rendered.
+            this.focusLocation();
             untracked(() => void this.load());
         });
         effect(() => {
             const location = this.focusLocation();
             if (location === null) return;
             untracked(() => {
+                this.pendingCell = location;
                 this.order.set(location.order);
                 this.speciesFilter.set(location.adsorbateId);
                 this.branchFilter.set(location.branch);
@@ -338,7 +347,7 @@ export class MeasurementWorksheetComponent {
     protected commit(row: ObservationRow, field: ObservationField, raw: string, rowIndex: number): void {
         const text = raw.trim().replace(',', '.');
         const value = text === '' ? null : Number(text);
-        this.session().setObservationValue(this.experiment().id, row, field, value, this.location(rowIndex));
+        this.session().setObservationValue(this.experiment().id, row, field, value, this.location(rowIndex), raw);
     }
 
     private location(rowIndex: number): WorksheetLocation {
@@ -380,6 +389,21 @@ export class MeasurementWorksheetComponent {
         if (result.data) {
             this.rows.set(result.data.rows);
             this.total.set(result.data.total);
+            this.revealPendingCell();
         }
+    }
+
+    private revealPendingCell(): void {
+        const target = this.pendingCell;
+        if (!target) return;
+        this.pendingCell = null;
+        afterNextRender(
+            () => {
+                const cell = this.host.nativeElement.querySelector<HTMLElement>(`[data-cell="${target.observationId}:${target.field}"]`);
+                cell?.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+                cell?.focus({ preventScroll: true });
+            },
+            { injector: this.injector },
+        );
     }
 }

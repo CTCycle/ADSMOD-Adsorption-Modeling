@@ -169,7 +169,11 @@ MODEL_SPECS: dict[str, ModelSpec] = {
             _affinity(),
             ParameterSpec("beta", "Temkin loading coefficient", 1e-16, 1e6, "uptake"),
         ),
-        assumptions="Heat of adsorption decreases linearly with surface coverage.",
+        assumptions=(
+            "Heat of adsorption decreases linearly with surface coverage. K is "
+            "searched no lower than the reciprocal of the smallest pressure, so "
+            "uptake stays non-negative."
+        ),
         pressure_requirement="Strictly positive pressure and Kp > 0; negative predicted loading is invalid.",
         requires_temperature=False,
         reference="Temkin and Pyzhev, Acta Physicochim. URSS 1940, 12, 327-356.",

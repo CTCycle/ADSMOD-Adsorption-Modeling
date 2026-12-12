@@ -392,6 +392,7 @@ class AnalyticsRepository:
                     .scalar_subquery()
                     .label("isotherms"),
                     select(func.count(Observation.id))
+                    .where(Observation.branch == "adsorption")
                     .scalar_subquery()
                     .label("observations"),
                     select(func.count(func.distinct(Isotherm.adsorbent_id)))
@@ -441,6 +442,7 @@ class AnalyticsRepository:
                         func.max(Observation.uptake_mol_kg).label("uptake_max_mol_kg"),
                     )
                     .join(Isotherm, Isotherm.id == Observation.isotherm_id)
+                    .where(Observation.branch == "adsorption")
                     .group_by(Isotherm.pressure_basis)
                 )
             }

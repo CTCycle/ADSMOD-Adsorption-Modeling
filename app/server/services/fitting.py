@@ -564,6 +564,7 @@ class FittingService:
                     "max_evaluations",
                     "weighting",
                     "model_bounds",
+                    "display_units",
                 )
             }
         )
@@ -618,17 +619,31 @@ class FittingService:
             }
         except FittingCancelledError as exc:
             log.append(f"[WARN] {exc}")
+            log.extend(self._discarded_fits_log(records))
             with self._lifecycle_lock:
-                self.results.cancel_session(session_id, str(exc), log)
+                self.results.cancel_session(session_id, log=log)
             raise
         except Exception as exc:
             log.append(f"[ERROR] {exc}")
             with self._lifecycle_lock:
                 if stop_event is not None and stop_event.is_set():
+                    log.extend(self._discarded_fits_log(records))
                     self.results.cancel_session(session_id, log=log)
                 else:
                     self.results.fail_session(session_id, str(exc), log)
             raise
+
+    # -------------------------------------------------------------------------
+    @staticmethod
+    def _discarded_fits_log(records: list[dict[str, Any]]) -> list[str]:
+        """A cancelled session stores no results, though the log names best models."""
+        finished = len({record["isotherm_id"] for record in records})
+        if not finished:
+            return []
+        return [
+            f"[WARN] Discarded the fits of {finished} finished experiment(s). "
+            "No results were saved, including the best models listed above."
+        ]
 
     # -------------------------------------------------------------------------
     @staticmethod
