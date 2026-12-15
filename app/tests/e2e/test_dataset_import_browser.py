@@ -12,8 +12,6 @@ import uuid
 import pytest
 from playwright.sync_api import Page, expect
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
-CSV_FIXTURE = REPOSITORY_ROOT / "assets" / "QA" / "adsmod-dataset-csv-20260916.csv"
 FIXTURES_DIR = Path(__file__).resolve().parents[1] / "fixtures"
 
 
@@ -131,7 +129,7 @@ def test_csv_import_explore_edit_and_delete(
 
     _import_inspect_reload_and_delete(
         page,
-        CSV_FIXTURE,
+        FIXTURES_DIR / "sample_import_lifecycle.csv",
         f"ADS-T2-01 CSV {uuid.uuid4().hex[:8]}",
     )
     assert not console_errors, "\n".join(console_errors)

@@ -1,0 +1,7 @@
+experiment_id;pressure;uptake;temperature;pressure_unit;uptake_unit;temperature_unit;adsorbate;adsorbent
+qa-csv-exp-a;10000;0.12;298.15;Pa;mol/kg;K;Nitrogen;Activated carbon
+qa-csv-exp-a;20000;0.21;298.15;Pa;mol/kg;K;Nitrogen;Activated carbon
+qa-csv-exp-a;40000;0.35;298.15;Pa;mol/kg;K;Nitrogen;Activated carbon
+qa-csv-exp-b;15000;0.1;308.15;Pa;mol/kg;K;Carbon dioxide;Zeolite
+qa-csv-exp-b;30000;0.19;308.15;Pa;mol/kg;K;Carbon dioxide;Zeolite
+qa-csv-exp-b;60000;0.31;308.15;Pa;mol/kg;K;Carbon dioxide;Zeolite
