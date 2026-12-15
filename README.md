@@ -63,7 +63,7 @@ Add a CSV, XLS, or XLSX file, review the detected structure, map columns and uni
 
 <p align="center"><img src="assets/figures/dataset-details.jpg" alt="ADSMOD dataset page for the sample dataset, listing its two experiments and the measurements of Experiment A" width="900"></p>
 
-<p align="center"><em>The <a href="app/tests/fixtures/sample_adsorption.csv">sample adsorption file</a> after import: two experiments and 21 measurements. Screenshots show ADSMOD 4.0.0.</em></p>
+<p align="center"><em>The <a href="app/tests/fixtures/sample_adsorption.csv">sample adsorption file</a> after import: two experiments and 21 measurements. Screenshots show ADSMOD 4.0.1.</em></p>
 
 ### Fit isotherm models
 

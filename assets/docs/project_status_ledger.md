@@ -1,6 +1,6 @@
 # ADSMOD project status ledger
 
-Last updated: 2026-12-12
+Last updated: 2026-12-15
 
 This is the canonical current-state catalog for ADSMOD. It records validated
 scope, meaningful limitations, open product decisions, evidence anchors, and
@@ -8,14 +8,14 @@ the smallest useful revalidation path. It is not a chronological QA journal.
 
 ## Baseline and branch status
 
-The baseline source for this ledger is the v4.0.0 release. It keeps the architecture introduced in v3: an Angular
+The baseline source for this ledger is the v4.0.1 release. It keeps the architecture introduced in v3: an Angular
 client, one FastAPI backend, application settings in the selected database,
 database connection settings in the independent data-root `database.json`, and
 optional ML capabilities loaded in-process. Later source changes reopen the
 affected gates until their full validation scope is repeated.
 
 Branch status: `main` is fast-forwarded to `develop` for each source release;
-v4.0.0 is the current one. Releases are source-only tags on
+v4.0.1 is the current one. Releases are source-only tags on
 `main`; the launcher update action targets a clean `main` checkout.
 
 ## Logging
@@ -60,7 +60,7 @@ independent SciPy check and repeated the ML lifecycle on small datasets.
 
 ### Evidence anchors
 
-- 2026-12-12 (local, after v4.0.0): eight defects carried over from the browser passes were fixed. Ruff, 460 pytest, ESLint, the Angular build, 160 Vitest and 63 Playwright tests (1 skipped) passed. Seven fixes were checked in the rendered app on isolated storage; the late training Stop is covered by a unit test only. E2E tests and a Base install were not run.
+- v4.0.1 release preparation (2026-12-15, local, isolated storage root): eight defects carried over from the browser passes were fixed after v4.0.0. Ruff, 460 pytest, 33 E2E against a live backend, ESLint, the Angular build, 160 Vitest and 63 Playwright tests (1 skipped) passed, and the committed OpenAPI snapshot had no drift. The E2E run found that the CSV import browser test read a file from the ignored `assets/QA` folder; it now uses a tracked fixture. A live smoke run fetched 37 NIST isotherms through the targeted search (unsupported units skipped and reported), imported the sample CSV, completed a Langmuir, Temkin and Freundlich session, cancelled another, and kept all of it after a backend restart, with no errors in the log. Seven of the defect fixes were checked in the rendered app; the late training Stop is covered by a unit test only. The Dashboards overview screenshot was recaptured for the new metric labels. Not run: training (the isolated storage has no deep learning install), PostgreSQL and a Base install.
 - v4.0.0 release preparation (2026-12-11, local): Ruff, ESLint, the Angular build, 457 pytest, 157 Vitest and 63 Playwright tests passed. A database stamped with the v3.0.0 revision was refused unchanged, and a fresh one was created once it was renamed.
 - The 2026-12-11 pre-release audit (`develop` at `22b87182`, final gate on `0c6199e6`; Windows 11, RTX 3060 Laptop) found no open critical or high defect. 457 pytest, 33 E2E, 157 Vitest and 63 Playwright tests (1 skipped) passed. A fresh clone launched in 151 s, a cold deep learning install took 333 s without a restart, relaunch took 10.9 s with nothing reinstalled, and Ctrl+C during training stopped in 2.0 s with the port and GPU released and the checkpoint resumable. Install, cancel, interruption, uninstall, warm reinstall (19 s), repair (22 s) and offline install (failed cleanly and rolled back) ran live. The single-point model reached validation R² 0.97–0.98 on GPU and 0.93 on CPU after 30 epochs; the series model 0.95–0.97 with 2 encoder layers. 600 fits took 9.5 s, 1,800 points matched from CSV through SQLite and the API to charts, live providers survived repeat, cancel, kill and resume, 21 routes at four sizes had no overflow or console errors, idle memory was 165 MB, and API calls took 4–35 ms. Not tested: PostgreSQL, provider HTTP 429/5xx (unit tests only), screen readers, long runs; the Jobs panel and identity-review actions had automated coverage only.
 - Hosted run [48802515456](https://github.com/CTCycle/ADSMOD-Adsorption-Modeling/actions/runs/48802515456) passed the three Windows CI jobs (clean launch, backend, frontend) on `316f4b9`.
