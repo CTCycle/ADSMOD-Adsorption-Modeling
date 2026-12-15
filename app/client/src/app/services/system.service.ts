@@ -42,7 +42,7 @@ export const fetchApplicationCapabilities = (refresh = false): Promise<ServiceRe
     capabilitiesRequest = request;
     return request;
 };
-export const machineLearningAvailable = async (): Promise<boolean> => (await fetchApplicationCapabilities()).data?.features.machine_learning === true;
+export const machineLearningAvailable = async (): Promise<boolean> => (await fetchApplicationCapabilities()).data?.features?.machine_learning === true;
 export const fetchFittingConfiguration = (): Promise<ServiceResult<FittingConfiguration>> => readJson<FittingConfiguration>(`${API_BASE_URL}/system/configuration`);
 export const fetchTrainingConfiguration = (): Promise<ServiceResult<TrainingConfiguration>> => readJson<TrainingConfiguration>(`${API_BASE_URL}/training/configuration`);
 export const fetchSystemStatus = (): Promise<ServiceResult<SystemStatus>> => readJson<SystemStatus>(`${API_BASE_URL}/system/status`);

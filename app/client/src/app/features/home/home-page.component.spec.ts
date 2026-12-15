@@ -4,7 +4,13 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fetchApplicationCapabilities } from '../../services/system.service';
 import { HomePageComponent } from './home-page.component';
+
+const capabilities = {
+    version: '0.0.0',
+    features: { datasets: true, nist: true, fitting: true, machine_learning: false, training: false, checkpoints: false },
+};
 
 const summary = {
     datasets: 2,
@@ -24,13 +30,17 @@ describe('HomePageComponent', () => {
             vi.fn(async (input: RequestInfo | URL) =>
                 String(input).endsWith('/home/summary')
                     ? { ok: true, status: 200, json: async () => summary }
-                    : { ok: false, status: 404, json: async () => ({}) },
+                    : String(input).endsWith('/system/capabilities')
+                      ? { ok: true, status: 200, json: async () => capabilities }
+                      : { ok: false, status: 404, json: async () => ({}) },
             ),
         );
     });
     afterEach(() => vi.unstubAllGlobals());
 
     it('shows persisted totals with links into the relevant sections', async () => {
+        // The capabilities cache is shared by every spec in the worker, so replace whatever an earlier spec left in it.
+        await fetchApplicationCapabilities(true);
         TestBed.configureTestingModule({ providers: [provideRouter([])] });
         const fixture = TestBed.createComponent(HomePageComponent);
         fixture.detectChanges();
