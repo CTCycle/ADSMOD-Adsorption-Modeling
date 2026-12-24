@@ -7,7 +7,12 @@ import numpy as np
 import pytest
 
 from server.domain.fitting import DisplayUnits, ParameterBounds
-from server.services.modeling.fitting import FittingPipeline, ModelSolver, with_bounds
+from server.services.modeling.fitting import (
+    FittingPipeline,
+    ModelSolver,
+    compute_metrics,
+    with_bounds,
+)
 from server.services.modeling.models import MODEL_SPECS, langmuir
 
 PRESSURE_PA = np.array([2e2, 1e3, 5e3, 2e4, 6e4, 1.5e5, 4e5, 1e6])
@@ -328,3 +333,74 @@ def test_converged_start_is_used_when_an_equal_start_ran_out_of_evaluations(
     uptake = langmuir(PRESSURE_PA, 3e-5, 4.0) * (1 + 0.01 * np.cos(np.arange(8)))
 
     assert _fit(MODEL_SPECS["toth"], PRESSURE_PA, uptake).status != "failed"
+
+
+###############################################################################
+@pytest.mark.parametrize("weighting", ["unweighted", "inverse_sigma"])
+@pytest.mark.parametrize("with_zeros", [False, True])
+def test_metrics_match_an_independent_reference(
+    weighting: str, with_zeros: bool
+) -> None:
+    from scipy.stats import norm
+
+    rng = np.random.default_rng(5)
+    observed = np.sort(rng.uniform(0.2, 5.0, 12))
+    if with_zeros:
+        observed[:2] = 0.0
+    predicted = observed + rng.normal(0, 0.1, observed.size)
+    sigma = rng.uniform(0.05, 0.2, observed.size)
+    n, k = observed.size, 3
+
+    values = compute_metrics(
+        observed, predicted, k, uncertainty=sigma, weighting=weighting
+    ).values
+
+    residual = observed - predicted
+    if weighting == "inverse_sigma":
+        likelihood, count = norm.logpdf(residual, scale=sigma).sum(), k
+    else:
+        spread = np.sqrt(np.mean(residual**2))
+        likelihood, count = norm.logpdf(residual, scale=spread).sum(), k + 1
+    r_squared = 1 - np.sum(residual**2) / (n * np.var(observed))
+    expected = {
+        "sse": residual @ residual,
+        "rmse": np.linalg.norm(residual) / np.sqrt(n),
+        "mae": np.abs(residual).mean(),
+        "r_squared": r_squared,
+        "adjusted_r_squared": 1 - (1 - r_squared) * (n - 1) / (n - k - 1),
+        "chi_square": np.sum((residual / sigma) ** 2),
+        "aic": 2 * count - 2 * likelihood,
+        "aicc": 2 * count - 2 * likelihood + 2 * count * (count + 1) / (n - count - 1),
+        "bic": count * np.log(n) - 2 * likelihood,
+    }
+    assert values == pytest.approx(expected, rel=1e-10)
+
+
+###############################################################################
+def test_constant_uptake_has_no_r_squared() -> None:
+    # The mean of these identical values rounds, leaving a tiny non-zero variance.
+    observed = np.full(7, 0.7)
+    assert np.sum((observed - observed.mean()) ** 2) > 0
+
+    result = compute_metrics(observed, observed + 0.01, 2)
+
+    assert result.values["r_squared"] is None
+    assert result.values["adjusted_r_squared"] is None
+    assert result.values["rmse"] == pytest.approx(0.01)
+    assert not any("degrees of freedom" in warning for warning in result.warnings)
+
+
+###############################################################################
+def test_small_real_variation_keeps_its_r_squared() -> None:
+    observed = 5.0 + 1e-6 * np.arange(8)
+
+    assert compute_metrics(observed, observed, 2).values["r_squared"] == 1.0
+
+
+###############################################################################
+def test_all_zero_uptake_is_a_failed_fit() -> None:
+    fit = _fit(MODEL_SPECS["langmuir"], PRESSURE_PA, np.zeros(PRESSURE_PA.size))
+
+    assert fit.status == "failed"
+    assert "zero" in fit.message
+    assert fit.parameters is None

@@ -116,15 +116,20 @@ def compute_metrics(
 
     centered = observed - float(np.mean(observed)) if n else observed
     tss = float(np.sum(centered**2, dtype=np.float64))
-    if n == 0 or tss <= 0:
+    # Identical values can leave a rounding-sized variance around their mean,
+    # which would turn R² into an arbitrary huge negative number.
+    rounding = 1e-12 * float(np.max(np.abs(observed))) if n else 0.0
+    if tss <= n * rounding**2:
         r_squared = None
         warnings.append(
-            "R² is undefined because the observed uptake has zero variance."
+            "R² and adjusted R² are undefined because the observed uptake has zero variance."
         )
     else:
         r_squared = 1.0 - sse / tss
 
-    if r_squared is None or n <= k + 1:
+    if r_squared is None:
+        adjusted_r_squared = None
+    elif n <= k + 1:
         adjusted_r_squared = None
         warnings.append(
             "Adjusted R² is undefined because there are insufficient residual degrees of freedom."
@@ -623,6 +628,11 @@ class ModelSolver:
                 f"{spec.name} has {parameter_count} fitted parameters but only "
                 f"{pressure.size} observations; n must be greater than k.",
             )
+        largest_uptake = float(np.max(uptake))
+        if largest_uptake <= 0:
+            return self.failure(
+                spec, pressure, "All uptake values are zero; there is nothing to fit."
+            )
 
         try:
             initial, lower, upper = self.initial_configuration(
@@ -654,7 +664,7 @@ class ModelSolver:
             # The optimizer's gradient tolerance is absolute. A dimensionless
             # objective keeps convergence independent of the uptake magnitude; a
             # constant scale leaves the least-squares optimum unchanged.
-            scale = fit_sigma if fit_sigma is not None else float(np.max(uptake)) or 1.0
+            scale = fit_sigma if fit_sigma is not None else largest_uptake
 
             starts = [initial]
             if parameter_count >= 3 or spec.key == "dubinin_radushkevich":
