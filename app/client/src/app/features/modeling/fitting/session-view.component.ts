@@ -5,21 +5,31 @@ import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ModelingStore } from '../../../core/state/modeling.store';
-import type { ExperimentFitResult, FittingSessionDetail } from '../../../models/fitting.model';
+import type { ExperimentFitResult, FitMetrics, FittingSessionDetail } from '../../../models/fitting.model';
 import { pollJobStatus, resolvePollingIntervalMs } from '../../../services/job.service';
 import { cancelFittingJob, fetchFittingSession } from '../../../services/fitting.service';
 import { DataPaginationComponent } from '../../../shared/components/data-pagination/data-pagination.component';
 import { ProgressBarComponent } from '../../../shared/components/progress-bar/progress-bar.component';
+import { FitPlotComponent } from './fit-plot.component';
 import { OPTIMIZER_LABELS, SESSION_STATUS_LABELS, WEIGHTING_LABELS, formatDuration, formatNumber } from './session-format';
 
 const FALLBACK_POLL_MS = 1500;
 const EXPERIMENT_PAGE_SIZES = [5, 10, 25] as const;
+/** Metrics are stored in canonical units, whatever the display units of the session. */
+const DETAIL_METRICS: readonly { key: keyof FitMetrics; label: string; unit: string }[] = [
+    { key: 'adjusted_r_squared', label: 'Adjusted R²', unit: '' },
+    { key: 'mae', label: 'MAE', unit: 'mol/kg' },
+    { key: 'sse', label: 'SSE', unit: '(mol/kg)²' },
+    { key: 'chi_square', label: 'χ²', unit: '' },
+    { key: 'aic', label: 'AIC', unit: '' },
+    { key: 'bic', label: 'BIC', unit: '' },
+];
 
 /** Execution log and persisted results for one fitting session. */
 @Component({
     selector: 'adsmod-session-view',
     standalone: true,
-    imports: [DataPaginationComponent, DatePipe, ProgressBarComponent, RouterLink],
+    imports: [DataPaginationComponent, DatePipe, FitPlotComponent, ProgressBarComponent, RouterLink],
     templateUrl: './session-view.component.html',
     styleUrl: './session-view.component.css',
 })
@@ -38,6 +48,8 @@ export class SessionViewComponent implements OnInit {
     protected readonly progress = signal(0);
     protected readonly cancelling = signal(false);
     protected readonly actionError = signal<string | null>(null);
+    protected readonly detailMetrics = DETAIL_METRICS;
+    protected readonly openPlots = signal<ReadonlySet<string>>(new Set());
     protected readonly experimentPageSizes = EXPERIMENT_PAGE_SIZES;
     protected readonly experimentPage = signal(1);
     protected readonly experimentPageSize = signal<number>(10);
@@ -144,6 +156,18 @@ export class SessionViewComponent implements OnInit {
     private schedule(task: () => Promise<void>, delayMs: number): void {
         if (this.timer) clearTimeout(this.timer);
         if (!this.destroyed) this.timer = setTimeout(() => void task(), delayMs);
+    }
+
+    protected hasCurves(experiment: ExperimentFitResult): boolean {
+        return experiment.results.some((fit) => fit.status !== 'failed');
+    }
+
+    protected togglePlot(experiment: string): void {
+        this.openPlots.update((open) => {
+            const next = new Set(open);
+            if (!next.delete(experiment)) next.add(experiment);
+            return next;
+        });
     }
 
     protected skippedList(session: FittingSessionDetail): string {

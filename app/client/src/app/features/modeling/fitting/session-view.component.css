@@ -62,6 +62,11 @@
 
 .fitting-result-best { color: var(--text-secondary); font-size: 0.82rem; }
 .fitting-result-best strong { color: var(--text-primary); }
+.fitting-result-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--spacing-xs) var(--spacing-sm); }
+.fitting-result-details p { max-width: 70ch; white-space: normal; }
+.fitting-result-details h5 { margin: 0.6rem 0 0; color: var(--text-secondary); font-size: 0.72rem; font-weight: 700; }
+.fitting-result-table .unit { text-transform: none; }
+.ci { color: var(--text-secondary); }
 
 .notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm); margin: 0; padding: 0.55rem 0.75rem; border: 1px solid var(--info-border); border-radius: var(--radius-md); background: var(--info-bg); color: var(--info-text); font-size: 0.82rem; }
 .notice.danger { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger-text); }

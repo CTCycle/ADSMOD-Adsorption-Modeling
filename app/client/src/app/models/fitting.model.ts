@@ -146,6 +146,25 @@ export interface ExperimentFitResult {
     results: SessionModelResult[];
 }
 
+export interface FittedCurve {
+    model: string;
+    name: string;
+    /** Pressure and uptake pairs. */
+    points: [number, number][];
+    /** Measured minus fitted uptake per measurement; null when the dataset changed. */
+    residuals: number[] | null;
+}
+
+/** Fitted curves of one experiment, best model first. */
+export interface ExperimentCurves {
+    experiment_name: string;
+    pressure_unit: string;
+    uptake_unit: string;
+    measured: [number, number][];
+    fits: FittedCurve[];
+    stale_reason: string | null;
+}
+
 export interface FittingSessionSummary {
     id: number;
     name: string;

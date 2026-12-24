@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 import type {
+    ExperimentCurves,
     FittingConfiguration,
     FittingDatasetReadiness,
     FittingSessionDetail,
@@ -67,6 +68,9 @@ export const startFittingSession = (payload: FittingSessionPayload): Promise<Ser
 
 export const fetchFittingSession = (sessionId: number): Promise<ServiceResult<FittingSessionDetail>> =>
     request(`/fitting/sessions/${sessionId}`);
+
+export const fetchExperimentCurves = (sessionId: number, experiment: string): Promise<ServiceResult<ExperimentCurves>> =>
+    request(`/fitting/sessions/${sessionId}/curves?${new URLSearchParams({ experiment }).toString()}`);
 
 export const deleteFittingSession = async (sessionId: number): Promise<{ error: string | null }> =>
     ({ error: (await request(`/fitting/sessions/${sessionId}`, { method: 'DELETE' })).error });

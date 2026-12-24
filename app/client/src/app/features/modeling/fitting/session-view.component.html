@@ -95,8 +95,24 @@
                     <p class="fitting-result-kicker">Experiment · {{ experiment.observation_count }} measurements</p>
                     <h4 [id]="'experiment-' + $index">{{ experiment.experiment_name }}</h4>
                 </div>
-                <span class="fitting-result-best">Best model <strong>{{ experiment.best_model ? bestResultName(experiment) : 'None' }}</strong></span>
+                <div class="fitting-result-actions">
+                    <span class="fitting-result-best">Best model <strong>{{ experiment.best_model ? bestResultName(experiment) : 'None' }}</strong></span>
+                    @if (hasCurves(experiment)) {
+                        <button
+                            class="button secondary"
+                            type="button"
+                            [attr.aria-expanded]="openPlots().has(experiment.experiment_name)"
+                            [attr.aria-label]="(openPlots().has(experiment.experiment_name) ? 'Hide plot of ' : 'Show plot of ') + experiment.experiment_name"
+                            (click)="togglePlot(experiment.experiment_name)"
+                        >{{ openPlots().has(experiment.experiment_name) ? 'Hide plot' : 'Show plot' }}</button>
+                    }
+                </div>
             </div>
+            @if (openPlots().has(experiment.experiment_name)) {
+                @defer (on immediate) {
+                    <adsmod-fit-plot [sessionId]="session.id" [experiment]="experiment.experiment_name" />
+                }
+            }
             <div class="fitting-result-table-wrap">
                 <table class="fitting-result-table">
                     <caption class="sr-only">Fitting results for {{ experiment.experiment_name }}</caption>
@@ -104,7 +120,7 @@
                         <tr>
                             <th scope="col">Model</th>
                             <th scope="col">Status</th>
-                            <th scope="col">RMSE</th>
+                            <th scope="col">RMSE <span class="unit">(mol/kg)</span></th>
                             <th scope="col">R²</th>
                             <th scope="col">AICc</th>
                             <th scope="col">Details</th>
@@ -126,7 +142,7 @@
                                 <td class="fitting-result-details">
                                     @if (fit.parameters.length || fit.warnings.length || fit.convergence_message) {
                                         <details>
-                                            <summary>{{ fit.status === 'failed' ? 'Why it failed' : 'Parameters' }}</summary>
+                                            <summary>{{ fit.status === 'failed' ? 'Why it failed' : 'Parameters and metrics' }}</summary>
                                             @if (fit.convergence_message) {
                                                 <p>{{ fit.convergence_message }}</p>
                                             }
@@ -136,10 +152,18 @@
                                                 }
                                             }
                                             @if (fit.parameters.length) {
+                                                <h5>Parameters ± standard error (95% confidence interval)</h5>
                                                 <dl class="fitting-result-parameters">
                                                     @for (parameter of fit.parameters; track parameter.name) {
                                                         <dt>{{ parameter.name }}</dt>
-                                                        <dd>{{ formatNumber(parameter.value) }}@if (parameter.standard_error !== null) { ± {{ formatNumber(parameter.standard_error) }}} {{ parameter.unit }}</dd>
+                                                        <dd>{{ formatNumber(parameter.value) }}@if (parameter.standard_error !== null) { ± {{ formatNumber(parameter.standard_error) }}} {{ parameter.unit === '1' ? '' : parameter.unit }}@if (parameter.ci95_low !== null && parameter.ci95_high !== null) {&ngsp;<span class="ci">({{ formatNumber(parameter.ci95_low) }} to {{ formatNumber(parameter.ci95_high) }})</span>}</dd>
+                                                    }
+                                                </dl>
+                                                <h5>Other metrics</h5>
+                                                <dl class="fitting-result-parameters">
+                                                    @for (metric of detailMetrics; track metric.key) {
+                                                        <dt>{{ metric.label }}</dt>
+                                                        <dd>{{ formatNumber(fit.metrics[metric.key]) }}@if (fit.metrics[metric.key] !== null) { {{ metric.unit }}}</dd>
                                                     }
                                                 </dl>
                                             }

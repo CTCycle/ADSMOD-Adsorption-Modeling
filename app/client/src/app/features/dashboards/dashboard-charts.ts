@@ -37,7 +37,7 @@ function categoryKey(series: IsothermSeries, colorBy: ColorBy): string {
     return series.dataset;
 }
 
-function valueAxis(name: string, log: boolean): Record<string, unknown> {
+export function valueAxis(name: string, log: boolean): Record<string, unknown> {
     return {
         type: log ? 'log' : 'value',
         name,
@@ -49,7 +49,7 @@ function valueAxis(name: string, log: boolean): Record<string, unknown> {
     };
 }
 
-const BASE_OPTION = {
+export const BASE_OPTION = {
     animation: false,
     textStyle: { fontFamily: 'inherit' },
     toolbox: { right: 8, feature: { dataZoom: { yAxisIndex: 'none' }, restore: {}, saveAsImage: { title: 'Save image' } } },
