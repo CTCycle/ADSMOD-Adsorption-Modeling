@@ -1741,6 +1741,57 @@
         }
       }
     },
+    "/api/v1/fitting/sessions/{session_id}/curves": {
+      "get": {
+        "tags": [
+          "fitting"
+        ],
+        "summary": "Experiment Curves",
+        "operationId": "experiment_curves_api_v1_fitting_sessions__session_id__curves_get",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "experiment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Experiment"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentCurvesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/fitting/jobs": {
       "get": {
         "tags": [
@@ -7200,6 +7251,69 @@
         ],
         "title": "ExperimentComponent"
       },
+      "ExperimentCurvesResponse": {
+        "properties": {
+          "experiment_name": {
+            "type": "string",
+            "title": "Experiment Name"
+          },
+          "pressure_unit": {
+            "type": "string",
+            "title": "Pressure Unit"
+          },
+          "uptake_unit": {
+            "type": "string",
+            "title": "Uptake Unit"
+          },
+          "measured": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Measured",
+            "description": "Fitted measurements; empty when the dataset changed after fitting."
+          },
+          "fits": {
+            "items": {
+              "$ref": "#/components/schemas/FittedCurve"
+            },
+            "type": "array",
+            "title": "Fits"
+          },
+          "stale_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "experiment_name",
+          "pressure_unit",
+          "uptake_unit",
+          "measured",
+          "fits",
+          "stale_reason"
+        ],
+        "title": "ExperimentCurvesResponse",
+        "description": "Fitted curves of one experiment, best model first, in display units."
+      },
       "ExperimentDetailResponse": {
         "properties": {
           "status": {
@@ -7916,6 +8030,59 @@
           "bic"
         ],
         "title": "FitMetrics"
+      },
+      "FittedCurve": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "points": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Points",
+            "description": "Pressure and uptake pairs."
+          },
+          "residuals": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Residuals",
+            "description": "Measured minus fitted uptake for each measured point, or null when the dataset changed after fitting."
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "name",
+          "points",
+          "residuals"
+        ],
+        "title": "FittedCurve"
       },
       "FittedParameter": {
         "properties": {

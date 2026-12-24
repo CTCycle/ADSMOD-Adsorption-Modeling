@@ -14,6 +14,8 @@ import numpy as np
 
 from server.configurations.settings import AdsmodConfig, MINIMIZE_MODEL_METRICS
 from server.domain.fitting import (
+    ExperimentCurvesResponse,
+    FittedCurve,
     ExperimentFitRequest,
     ExperimentFitResponse,
     FitMetrics,
@@ -940,16 +942,95 @@ class FittingService:
             record.dataset_id, [int(item["isotherm_id"]) for item in stored_experiments]
         )
         for stored in stored_experiments:
-            name = stored.get("name")
-            series = current.get(int(stored["isotherm_id"]))
-            if series is None:
-                return True, f"Experiment '{name}' is no longer available or fittable."
-            if self.pipeline.input_hash(series) != stored.get("input_sha256"):
-                return True, (
-                    f"Experiment '{name}' changed after this session was fitted; "
-                    "results may no longer match the dataset."
-                )
+            reason = self._experiment_staleness(
+                stored, current.get(int(stored["isotherm_id"]))
+            )
+            if reason is not None:
+                return True, reason
         return False, None
+
+    # -------------------------------------------------------------------------
+    def _experiment_staleness(
+        self, stored: dict[str, Any], series: dict[str, Any] | None
+    ) -> str | None:
+        name = stored.get("name")
+        if series is None:
+            return f"Experiment '{name}' is no longer available or fittable."
+        if self.pipeline.input_hash(series) != stored.get("input_sha256"):
+            return (
+                f"Experiment '{name}' changed after this session was fitted; "
+                "results may no longer match the dataset."
+            )
+        return None
+
+    # -------------------------------------------------------------------------
+    def experiment_curves(
+        self, session_id: int, experiment: str
+    ) -> ExperimentCurvesResponse:
+        record, results = self.results.get_curves(session_id, experiment)
+        stored = next(
+            (
+                item
+                for item in record.configuration.get("experiments", [])
+                if item.get("name") == experiment
+            ),
+            None,
+        )
+        if stored is None or not results:
+            raise LookupError(
+                f"Session {session_id} has no fitted curves for experiment "
+                f"'{experiment}'."
+            )
+        isotherm_id = int(stored["isotherm_id"])
+        series = self.datasets.fitting_fingerprint_inputs(
+            record.dataset_id, [isotherm_id]
+        ).get(isotherm_id)
+        stale_reason = self._experiment_staleness(stored, series)
+        measured = None if stale_reason or series is None else series
+        relative = results[0].predicted_curve[0]["pressure_unit"] == "1"
+        pressure_unit = "1" if relative else record.pressure_display_unit
+        p_factor = pressure_factor(
+            pressure_unit, "relative" if relative else "absolute"
+        )
+        _, q_factor, _ = UnitRegistry.uptake_factor_to_mol_kg(
+            record.uptake_display_unit
+        )
+        return ExperimentCurvesResponse(
+            experiment_name=experiment,
+            pressure_unit=pressure_unit,
+            uptake_unit=record.uptake_display_unit,
+            measured=[]
+            if measured is None
+            else [
+                (pressure / p_factor, uptake / q_factor)
+                for pressure, uptake in zip(
+                    measured["pressure"], measured["uptake"], strict=True
+                )
+            ],
+            fits=[
+                FittedCurve(
+                    model=item.model_name,
+                    name=AdsorptionModels.get_spec(item.model_name).name,
+                    points=[
+                        (
+                            point["pressure"] / p_factor,
+                            point["uptake_mol_kg"] / q_factor,
+                        )
+                        for point in item.predicted_curve
+                    ],
+                    residuals=None
+                    if measured is None
+                    else [
+                        (observed - predicted) / q_factor
+                        for observed, predicted in zip(
+                            measured["uptake"], item.predicted_observations, strict=True
+                        )
+                    ],
+                )
+                for item in results
+            ],
+            stale_reason=stale_reason,
+        )
 
     # -------------------------------------------------------------------------
     def delete_session(self, session_id: int) -> None:

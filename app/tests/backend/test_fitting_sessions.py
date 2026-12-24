@@ -412,6 +412,78 @@ def test_relative_pressure_results_are_shown_without_a_pressure_unit(
     assert results["langmuir"]["k"]["unit"] == "1⁻¹"
     assert "bar" not in results["freundlich"]["k"]["unit"]
     assert results["freundlich"]["k"]["standard_error"] > 0
+    curves = client.get(
+        f"/api/v1/fitting/sessions/{detail['id']}/curves", params={"experiment": "R"}
+    ).json()
+    assert curves["pressure_unit"] == "1"
+    assert curves["measured"][-1][0] == pytest.approx(0.9)
+    assert curves["fits"][0]["points"][-1][0] == pytest.approx(0.9)
+
+
+###############################################################################
+def test_curves_match_the_measurements_and_metrics_they_belong_to(
+    client: TestClient,
+) -> None:
+    dataset_id = _import(client)
+    detail = _run(
+        client,
+        {
+            "dataset_id": dataset_id,
+            "name": "Curves",
+            "models": ["langmuir", "freundlich"],
+            "display_units": {"pressure": "kPa", "uptake": "mmol/kg"},
+        },
+    )
+    url = f"/api/v1/fitting/sessions/{detail['id']}/curves"
+    curves = client.get(url, params={"experiment": "A"}).json()
+    assert (curves["pressure_unit"], curves["uptake_unit"]) == ("kPa", "mmol/kg")
+    assert curves["stale_reason"] is None
+    pressures = (0.1, 0.3, 0.6, 1.0, 2.0, 4.0)
+    assert [p for p, _ in curves["measured"]] == pytest.approx(
+        [100 * p for p in pressures]
+    )
+    assert [q for _, q in curves["measured"]] == pytest.approx(
+        [4000 * p / (1 + p) for p in pressures], rel=1e-5
+    )
+    ranked = [item["model"] for item in detail["experiments"][0]["results"]]
+    assert (
+        [fit["model"] for fit in curves["fits"]]
+        == ranked
+        == [
+            "langmuir",
+            "freundlich",
+        ]
+    )
+    metrics = {
+        item["model"]: item["metrics"] for item in detail["experiments"][0]["results"]
+    }
+    for fit in curves["fits"]:
+        # Residuals are in mmol/kg here and RMSE is always in mol/kg.
+        residuals = [value / 1000 for value in fit["residuals"]]
+        rmse = (sum(value**2 for value in residuals) / len(residuals)) ** 0.5
+        assert rmse == pytest.approx(metrics[fit["model"]]["rmse"], rel=1e-9)
+        assert fit["points"][0][0] == pytest.approx(10.0)
+        assert fit["points"][-1][0] == pytest.approx(400.0)
+    langmuir = curves["fits"][0]["points"]
+    assert [q for _, q in langmuir] == pytest.approx(
+        [4000 * p / (100 + p) for p, _ in langmuir], rel=1e-4
+    )
+
+    # Residuals against data that changed after the fit would be meaningless.
+    service = client.app.state.core_container.fitting_service
+    with service.results.database.transaction() as session:
+        session.execute(text("UPDATE observations SET uptake_mol_kg = 1.5"))
+    stale = client.get(url, params={"experiment": "A"}).json()
+    assert "changed after this session was fitted" in stale["stale_reason"]
+    assert stale["measured"] == []
+    assert [fit["residuals"] for fit in stale["fits"]] == [None, None]
+    assert stale["fits"][0]["points"] == langmuir
+
+    assert client.get(url, params={"experiment": "missing"}).status_code == 404
+    unknown = client.get(
+        "/api/v1/fitting/sessions/999/curves", params={"experiment": "A"}
+    )
+    assert unknown.status_code == 404
 
 
 ###############################################################################

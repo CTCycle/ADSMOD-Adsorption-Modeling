@@ -9,6 +9,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, Response, status
 
 from server.domain.fitting import (
+    ExperimentCurvesResponse,
     FittingDatasetReadiness,
     FittingSessionDetail,
     FittingSessionListResponse,
@@ -28,6 +29,7 @@ from server.common.constants import (
     FITTING_MODEL_RESET_ENDPOINT,
     FITTING_MODELS_ENDPOINT,
     FITTING_ROUTER_PREFIX,
+    FITTING_SESSION_CURVES_ENDPOINT,
     FITTING_SESSION_ENDPOINT,
     FITTING_SESSIONS_ENDPOINT,
 )
@@ -145,6 +147,15 @@ class FittingEndpoint:
             raise self._not_found(exc) from exc
 
     # -------------------------------------------------------------------------
+    def experiment_curves(
+        self, session_id: int, experiment: str
+    ) -> ExperimentCurvesResponse:
+        try:
+            return self.service.experiment_curves(session_id, experiment)
+        except LookupError as exc:
+            raise self._not_found(exc) from exc
+
+    # -------------------------------------------------------------------------
     def delete_session(self, session_id: int) -> Response:
         try:
             self.service.delete_session(session_id)
@@ -199,6 +210,12 @@ class FittingEndpoint:
                 FittingSessionStartResponse,
             ),
             (FITTING_SESSION_ENDPOINT, self.get_session, "GET", FittingSessionDetail),
+            (
+                FITTING_SESSION_CURVES_ENDPOINT,
+                self.experiment_curves,
+                "GET",
+                ExperimentCurvesResponse,
+            ),
             (FITTING_JOBS_ENDPOINT, self.list_jobs, "GET", JobListResponse),
             (
                 FITTING_JOB_STATUS_ENDPOINT,

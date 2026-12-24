@@ -190,6 +190,28 @@ class FittingRepository:
             return record
 
     # -------------------------------------------------------------------------
+    def get_curves(
+        self, session_id: int, experiment: str
+    ) -> tuple[FittingSession, list[FitResult]]:
+        """Load the results of one experiment with their curves, best model first."""
+        with self.database.session_factory() as session:
+            record = session.get(FittingSession, session_id)
+            if record is None:
+                raise LookupError(f"Fitting session {session_id} does not exist.")
+            results = session.scalars(
+                select(FitResult)
+                .where(
+                    FitResult.session_id == session_id,
+                    FitResult.isotherm_name == experiment,
+                    FitResult.status != "failed",
+                )
+                .order_by(
+                    FitResult.rank.is_(None), FitResult.rank, FitResult.model_name
+                )
+            ).all()
+            return record, list(results)
+
+    # -------------------------------------------------------------------------
     def list_sessions(self, query: SessionQuery) -> tuple[list[FittingSession], int]:
         conditions = []
         if query.query.strip():

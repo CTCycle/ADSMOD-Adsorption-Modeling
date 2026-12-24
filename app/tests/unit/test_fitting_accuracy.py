@@ -494,3 +494,27 @@ def test_dual_site_bound_warning_names_the_reported_site() -> None:
     assert fit.parameters[3] == pytest.approx(1.0)
     assert any("'qsat2' reached its upper" in item for item in fit.warnings)
     assert not any("'qsat1' reached its upper" in item for item in fit.warnings)
+
+
+###############################################################################
+@pytest.mark.parametrize("zero", [False, True])
+def test_sampled_curve_follows_the_model_on_linear_and_log_axes(zero: bool) -> None:
+    """A site that saturates early must not be drawn as a few straight segments."""
+    spec = MODEL_SPECS["dual_site_langmuir"]
+    measured = np.geomspace(0.02, 19.0, 20)
+    grid = ModelSolver.curve_grid(
+        np.insert(measured, 0, 0.0) if zero else measured, spec
+    )
+    assert grid[0] == (0.0 if zero else 0.02)
+    assert grid[-1] == 19.0
+    assert np.all(np.diff(grid) > 0)
+
+    def uptake(pressure: np.ndarray) -> np.ndarray:
+        return 100 * pressure / (1 + 50 * pressure) + 2 * pressure / (1 + pressure)
+
+    fine = np.geomspace(0.02, 19.0, 5000)
+    drawn = grid[grid > 0]
+    linear = np.interp(fine, grid, uptake(grid))
+    logarithmic = np.interp(np.log(fine), np.log(drawn), uptake(drawn))
+    for shown in (linear, logarithmic):
+        assert np.max(np.abs(shown - uptake(fine))) < 0.005 * uptake(fine)[-1]

@@ -839,22 +839,19 @@ class ModelSolver:
     # -------------------------------------------------------------------------
     @staticmethod
     def curve_grid(pressure: np.ndarray, spec: ModelSpec) -> np.ndarray:
-        minimum = float(np.min(pressure))
+        """Pressures within the measured range that draw well on linear and log axes."""
         maximum = float(np.max(pressure))
         positive = pressure[pressure > 0]
-        if maximum == minimum:
-            return np.asarray([minimum])
-        if positive.size and float(np.max(positive)) / float(np.min(positive)) >= 1000:
-            grid = np.geomspace(
-                float(np.min(positive)), float(np.max(positive)), CURVE_POINT_COUNT
-            )
-            if minimum == 0 and spec.key not in {"freundlich", "temkin"}:
-                grid = np.insert(grid, 0, 0.0)
-            return grid
-        start = minimum
-        if start == 0 and spec.key in {"freundlich", "temkin"}:
+        start = float(np.min(pressure))
+        if start == 0 and positive.size and spec.key in {"freundlich", "temkin"}:
             start = float(np.min(positive))
-        return np.linspace(start, maximum, CURVE_POINT_COUNT)
+        if maximum == start:
+            return np.asarray([start])
+        half = CURVE_POINT_COUNT // 2
+        return np.union1d(
+            np.linspace(start, maximum, half),
+            np.geomspace(float(np.min(positive)), maximum, half),
+        )
 
     # -------------------------------------------------------------------------
     @staticmethod

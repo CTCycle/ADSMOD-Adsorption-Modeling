@@ -212,6 +212,33 @@ class FittingSessionDetail(FittingSessionSummary):
 
 
 ###############################################################################
+class FittedCurve(BaseModel):
+    model: str
+    name: str
+    points: list[tuple[float, float]] = Field(description="Pressure and uptake pairs.")
+    residuals: list[float] | None = Field(
+        description=(
+            "Measured minus fitted uptake for each measured point, or null when the "
+            "dataset changed after fitting."
+        )
+    )
+
+
+###############################################################################
+class ExperimentCurvesResponse(BaseModel):
+    """Fitted curves of one experiment, best model first, in display units."""
+
+    experiment_name: str
+    pressure_unit: str
+    uptake_unit: str
+    measured: list[tuple[float, float]] = Field(
+        description="Fitted measurements; empty when the dataset changed after fitting."
+    )
+    fits: list[FittedCurve]
+    stale_reason: str | None
+
+
+###############################################################################
 class FittingSessionStartResponse(BaseModel):
     status: Literal["success"] = "success"
     session_id: int
