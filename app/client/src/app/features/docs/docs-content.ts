@@ -172,9 +172,10 @@ export const DOCS_GROUPS: readonly DocsGroup[] = [
                     { title: 'Create a session', description: 'Choose New session and follow the four-step wizard: name and dataset, models, fitting settings, and review.' },
                     { title: 'Find sessions', description: 'The sessions list supports search, filters, and pagination.' },
                     { title: 'Follow a session', description: 'Open a session to see its log, progress, and results.' },
+                    { title: 'Compare the fits', description: 'Choose Show plot to see the measurements, the fitted curves, and the residuals (measured minus fitted). Tick the models to compare and switch the pressure axis to log.' },
                     { title: 'Delete a session', description: 'Deleting a session removes only the session and its results; the dataset is untouched.' },
                 ],
-                tips: ['Disabled models cannot be selected in new sessions.', 'Per-session bound overrides never change the global defaults.'],
+                tips: ['Disabled models cannot be selected in new sessions.', 'Per-session bound overrides never change the global defaults.', 'A model that did not converge, or has very wide confidence intervals, usually has more parameters than the data can determine.'],
             },
             {
                 id: 'adsorption-models',

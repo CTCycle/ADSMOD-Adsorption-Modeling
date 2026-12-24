@@ -1,6 +1,6 @@
 # ADSMOD runtime and application settings
 
-Last updated: 2026-11-10
+Last updated: 2026-12-24
 
 ## Settings ownership
 
@@ -80,7 +80,7 @@ All connection fields are in `database.json`: backend; SQLite file path and conn
 
 When `database.json` is absent, ADSMOD selects the current default SQLite configuration. Startup initializes an empty database with the current schema, seeds typed application settings, and then writes `database.json`. Retired database environment values and old `data/adsmod.json` files are not imported. Per-training checkpoint `configuration.json` files remain run artifacts and are unrelated to global settings.
 
-The migration package contains one root revision, `20261110_unified_baseline`, for the unified schema; later revisions chain linearly from it. Existing databases stamped with any earlier revision are rejected and must be recreated for use with this version. Startup never drops or recreates an existing database automatically, so it does not delete user data. To recreate a SQLite database, stop ADSMOD, rename `data/database.db` under the storage root (keep it as a backup), and start again; NIST data is re-acquired from Sources and uploads are imported again.
+The migration package starts at the root revision `20261110_unified_baseline`; later revisions chain linearly from it, and startup applies them to an existing database automatically. An upgraded database can no longer be opened by an older ADSMOD version, so copy `data/database.db` first if you may need to go back. Databases stamped with a revision from before the unified schema are rejected and must be recreated for use with this version. Startup never drops or recreates an existing database automatically, so it does not delete user data. To recreate a SQLite database, stop ADSMOD, rename `data/database.db` under the storage root (keep it as a backup), and start again; NIST data is re-acquired from Sources and uploads are imported again.
 
 ## Logging
 

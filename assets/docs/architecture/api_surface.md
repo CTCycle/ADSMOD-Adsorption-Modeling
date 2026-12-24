@@ -1,6 +1,6 @@
 # API surface
 
-Last updated: 2026-11-14
+Last updated: 2026-12-24
 
 ADSMOD exposes one FastAPI backend. Liveness and readiness are available at
 `/health/live` and `/health/ready`; there are no service-specific health
@@ -57,13 +57,18 @@ The unified backend serves all versioned routes under `/api/v1`:
     optional `skip_ineligible`;
     returns `session_id`, `job_id`, `poll_interval`), `GET /sessions/{id}`, and
     `DELETE /sessions/{id}` (204; 409 while running)
+  - `GET /sessions/{id}/curves?experiment=<name>` (measurements, fitted curves
+    and residuals of one experiment in the session display units; when the data
+    changed after the fit, only the curves and a `stale_reason`). The session
+    itself never carries curves
   - `GET /jobs/{job_id}` and `DELETE /jobs/{job_id}` for polling and cancel
 
   A session fits all experiments of exactly one dataset. Start returns 400 when
   any experiment is ineligible (unless `skip_ineligible` is true, which fits the
   eligible ones and records the rest, with reasons, in
   `configuration.skipped_experiments`; 400 when none is eligible), a model is disabled, unknown, or incompatible,
-  or `inverse_sigma` weighting lacks uncertainties. Global defaults replace the
+  `inverse_sigma` weighting lacks uncertainties, or a display unit is unknown or
+  needs a molar mass (mg/g, g/g, wt%). Global defaults replace the
   canonical `ModelSpec` bounds inside the solver (data-driven heuristics still
   apply within them); session overrides never change the globals. The effective
   bounds, overrides, experiment input hashes, and model version are stored in

@@ -1,6 +1,6 @@
 # Persistence and packages
 
-Last updated: 2026-11-10
+Last updated: 2026-12-24
 
 ## Backend package
 
@@ -13,10 +13,12 @@ CI install this package and use its lockfile.
 
 Core owns the active database and its Alembic baseline under
 `app/server/migrations`. SQLite and PostgreSQL share the same schema. The
-history is one root revision, `20261110_unified_baseline`, which creates the
-whole schema including the unified adsorption tables; future revisions chain
-linearly from it. Startup upgrades an empty database to the head and accepts
-only that head; it never infers or silently adopts an unknown schema. Databases
+history starts at the root revision `20261110_unified_baseline`, which creates
+the unified adsorption tables; later revisions chain linearly from it.
+`20261224_fit_covariance` adds the nullable `fit_results.parameter_covariance`.
+Startup upgrades an empty database, or one at a known revision of this chain, to
+the head; an older application version then refuses that database. Startup never
+infers or silently adopts an unknown schema. Databases
 stamped with any earlier revision (including the retired
 `20261021_current_schema` … `20261110_species_identity` chain) fail closed and
 must be recreated. Startup

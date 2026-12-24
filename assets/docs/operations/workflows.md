@@ -1,6 +1,6 @@
 # ADSMOD User Workflows
 
-Last updated: 2026-12-12
+Last updated: 2026-12-24
 
 ## Main Navigation
 
@@ -68,12 +68,24 @@ acquires external data. The former `public-data` routes are not supported.
    (only enabled, compatible models), Fitting settings (optimizer, evaluations, weighting, optional
    per-session parameter bounds, display units), and Review. Start the session and monitor its log.
 8. Open the session from the list to review per-experiment results, the best model, and the
-   configuration snapshot. The list filters by name, status, dataset, model, and date; delete a
+   configuration snapshot. Show plot draws the measurements, the fitted curves, and the residuals
+   (measured minus fitted) of one experiment, on a linear or log pressure axis. The list filters by name, status, dataset, model, and date; delete a
    session once it is no longer running.
 
 A session fits all experiments of one dataset. To change a model's global bounds or disable it,
-use `modeling/models`; bounds are edited in canonical units (Pa, mol/kg) and results are shown in
-the session display units (bar, mmol/g by default). Session overrides never change the globals.
+use `modeling/models`; bounds are edited in canonical units (Pa, mol/kg) and parameters and plots are
+shown in the session display units (bar, mmol/g by default). Error metrics stay in mol/kg. Session overrides never change the globals.
+
+How to read the results:
+
+- Standard errors and 95% intervals are linearised and symmetric, so an interval can include
+  impossible negative values, and those of a parameter on a search bound are not reliable. They use
+  the normal distribution when the measurement uncertainties are known (inverse-sigma weighting) and
+  Student's t otherwise. Sessions fitted before 2026-12-24 do not show them for Freundlich `k` and
+  Redlich-Peterson `a` in units other than Pa; fit the data again to obtain them.
+- R² and adjusted R² are undefined when the uptake is constant. Uptake that is zero everywhere cannot
+  be fitted.
+- "Did not converge" usually means that the data cannot determine every parameter of that model.
 
 ## Review Species And Material Identities
 

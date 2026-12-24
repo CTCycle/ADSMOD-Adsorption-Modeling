@@ -1,6 +1,6 @@
 # ADSMOD operational commands
 
-Last updated: 2026-11-10
+Last updated: 2026-12-24
 
 ## Launch and maintenance
 
@@ -48,13 +48,9 @@ never modified.
 & .\runtimes\uv\uv.exe sync --locked --project .\app\server --all-packages --group dev
 ```
 
-Alembic commands run with the backend environment and package-local config:
-
-```powershell
-& .\app\server\.venv\Scripts\python.exe -m alembic --config .\app\server\pyproject.toml current --check-heads
-& .\app\server\.venv\Scripts\python.exe -m alembic --config .\app\server\pyproject.toml check
-& .\app\server\.venv\Scripts\python.exe -m alembic --config .\app\server\pyproject.toml upgrade head
-```
+Migrations run at startup, through the migrator that supplies the selected
+database. The Alembic command line has no database of its own here, so commands
+such as `alembic upgrade` stop with an explicit error.
 
 ## Tests and schemas
 
@@ -63,12 +59,18 @@ app\tests\run_tests.bat
 ```
 
 ```powershell
-& .\app\server\.venv\Scripts\python.exe -m pytest -c app\tests\pytest.ini app\tests -v --basetemp .\runtimes\cache\pytest-tmp
+& .\app\server\.venv\Scripts\python.exe -m pytest -c app\tests\pytest.ini app\tests --ignore app\tests\e2e -v --basetemp .\runtimes\cache\pytest-tmp
+& .\app\server\.venv\Scripts\python.exe -m pytest -c app\tests\pytest.ini app\tests\e2e -v --basetemp .\runtimes\cache\pytest-tmp-e2e
 ```
 
+Run the two commands separately. The e2e tests need a running backend, and the
+event loop their browser driver leaves open breaks later `asyncio.run` tests in
+the same process.
+
 The current schema is created on first launch when the selected database is
-empty. Database files stamped with historical revisions are not upgraded; create
-a fresh database and select it through the Database settings page. Startup does
+empty, and a database at an earlier revision of the current chain is upgraded.
+Database files stamped with revisions from before `20261110_unified_baseline`
+are not upgraded; create a fresh database and select it through the Database settings page. Startup does
 not remove or recreate existing database files.
 
 Training and deep-learning management routes are mounted on every profile, so

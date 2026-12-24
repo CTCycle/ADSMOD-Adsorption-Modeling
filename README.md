@@ -67,7 +67,7 @@ Add a CSV, XLS, or XLSX file, review the detected structure, map columns and uni
 
 ### Fit isotherm models
 
-A fitting session fits every experiment of one dataset. Choose the dataset, select models, and set the optimizer, weighting, and iteration limit; models whose inputs are missing (for example Dubinin-Radushkevich without relative or saturation pressure) are marked unavailable. The built-in models are Langmuir, Sips, Freundlich, Temkin, Toth, Dubinin-Radushkevich, Dual-Site Langmuir, Redlich-Peterson, and Jovanovic. Results report each model's status and metrics per experiment; ADSMOD marks the best fit using the configured metric.
+A fitting session fits every experiment of one dataset. Choose the dataset, select models, and set the optimizer, weighting, and iteration limit; models whose inputs are missing (for example Dubinin-Radushkevich without relative or saturation pressure) are marked unavailable. The built-in models are Langmuir, Sips, Freundlich, Temkin, Toth, Dubinin-Radushkevich, Dual-Site Langmuir, Redlich-Peterson, and Jovanovic. Results report each model's status, parameters and metrics per experiment, with a plot of the fitted curves and residuals; ADSMOD marks the best fit using the configured metric.
 
 A numerical fit describes how a model follows the observations. It does not establish an adsorption mechanism.
 
