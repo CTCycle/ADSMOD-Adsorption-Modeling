@@ -986,23 +986,6 @@ class FittingPipeline:
                     stop_event=stop_event,
                 )
             )
-        successful = [
-            item
-            for item in computations
-            if item.status != "failed" and item.metrics.values["sse"] is not None
-        ]
-        successful.sort(
-            key=lambda item: (
-                item.metrics.values["aicc"] is None,
-                item.metrics.values["aicc"]
-                if item.metrics.values["aicc"] is not None
-                else item.metrics.values["aic"]
-                if item.metrics.values["aic"] is not None
-                else item.metrics.values["sse"],
-            )
-        )
-        for rank, item in enumerate(successful, start=1):
-            item.rank = rank
         return computations
 
     # -------------------------------------------------------------------------

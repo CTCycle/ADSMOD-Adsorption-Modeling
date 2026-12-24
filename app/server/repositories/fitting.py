@@ -3,12 +3,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Literal
 
 from sqlalchemy import delete, func, select
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import defer, selectinload
 
 from server.repositories.database.manager import DatabaseManager
 from server.repositories.schemas.models import (
@@ -90,9 +91,10 @@ class FittingRepository:
         *,
         status: str,
         message: str,
-        results: list[dict[str, Any]],
+        results: Iterable[dict[str, Any]],
         log: list[str],
     ) -> None:
+        """Store every result in one transaction, consuming `results` one at a time."""
         with self.database.transaction() as session:
             record = session.get(FittingSession, session_id)
             if record is None:
@@ -169,14 +171,17 @@ class FittingRepository:
 
     # -------------------------------------------------------------------------
     def get_session(self, session_id: int) -> FittingSession:
+        """Load a session with its results, but without their sampled curves."""
         with self.database.session_factory() as session:
             record = session.scalar(
                 select(FittingSession)
                 .where(FittingSession.id == session_id)
                 .options(
                     selectinload(FittingSession.models),
-                    selectinload(FittingSession.results).selectinload(
-                        FitResult.parameters
+                    selectinload(FittingSession.results).options(
+                        selectinload(FitResult.parameters),
+                        defer(FitResult.predicted_observations, raiseload=True),
+                        defer(FitResult.predicted_curve, raiseload=True),
                     ),
                 )
             )

@@ -582,7 +582,9 @@ class FittingService:
         ]
 
         self._publish_progress(job_id, session_id, log, 0.0)
-        records: list[dict[str, Any]] = []
+        # Arrays are several times smaller than the records stored for them, which
+        # are therefore built one at a time while saving.
+        fits: list[tuple[FitComputation, dict[str, Any]]] = []
         statuses: list[str] = []
         try:
             for index, series in enumerate(series_list, start=1):
@@ -608,15 +610,17 @@ class FittingService:
                     (item.spec.name for item in computations if item.rank == 1), None
                 )
                 log.append(f"[INFO]   Best model: {best or 'none'}")
-                records.extend(
-                    self._persistence_record(item, series) for item in computations
-                )
+                fits.extend((item, series) for item in computations)
             status, summary = self._session_outcome(statuses, len(series_list))
             log.append(f"[{'ERROR' if status == 'failed' else 'INFO'}] {summary}")
             with self._lifecycle_lock:
                 raise_if_cancelled(stop_event)
                 self.results.complete_session(
-                    session_id, status=status, message=summary, results=records, log=log
+                    session_id,
+                    status=status,
+                    message=summary,
+                    results=(self._persistence_record(*fit) for fit in fits),
+                    log=log,
                 )
             self._publish_progress(job_id, session_id, log, 100.0)
             return {
@@ -627,7 +631,7 @@ class FittingService:
             }
         except FittingCancelledError as exc:
             log.append(f"[WARN] {exc}")
-            log.extend(self._discarded_fits_log(records))
+            log.extend(self._discarded_fits_log(fits))
             with self._lifecycle_lock:
                 self.results.cancel_session(session_id, log=log)
             raise
@@ -635,7 +639,7 @@ class FittingService:
             log.append(f"[ERROR] {exc}")
             with self._lifecycle_lock:
                 if stop_event is not None and stop_event.is_set():
-                    log.extend(self._discarded_fits_log(records))
+                    log.extend(self._discarded_fits_log(fits))
                     self.results.cancel_session(session_id, log=log)
                 else:
                     self.results.fail_session(session_id, str(exc), log)
@@ -643,9 +647,11 @@ class FittingService:
 
     # -------------------------------------------------------------------------
     @staticmethod
-    def _discarded_fits_log(records: list[dict[str, Any]]) -> list[str]:
+    def _discarded_fits_log(
+        fits: list[tuple[FitComputation, dict[str, Any]]],
+    ) -> list[str]:
         """A cancelled session stores no results, though the log names best models."""
-        finished = len({record["isotherm_id"] for record in records})
+        finished = len({series["isotherm_id"] for _, series in fits})
         if not finished:
             return []
         return [
@@ -789,10 +795,9 @@ class FittingService:
         result: FitResult, pressure_unit: str, uptake_unit: str
     ) -> SessionModelResult:
         spec = AdsorptionModels.get_spec(result.model_name)
-        relative = (
-            bool(result.predicted_curve)
-            and result.predicted_curve[0].get("pressure_unit") == "1"
-        )
+        # Without a pascal in any canonical unit the pressures were relative, or no
+        # parameter depends on pressure and the basis makes no difference.
+        relative = not any("Pa" in item.unit_canonical for item in result.parameters)
         shown_pressure = "1" if relative else pressure_unit
         p_factor = pressure_factor(
             shown_pressure, "relative" if relative else "absolute"

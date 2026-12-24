@@ -44,6 +44,24 @@ MAPPING: dict[str, Any] = {
     "duplicate_policy": "reject",
 }
 
+# Langmuir uptakes with K = 5 and q = 3 mol/kg over relative pressures.
+RELATIVE_IMPORT: tuple[str, dict[str, Any]] = (
+    CSV.splitlines()[0].replace("[bar]", "[p/p0]")
+    + "\n"
+    + "".join(
+        f"R,Carbon,N2,77.35,{p},{3.0 * 5.0 * p / (1 + 5.0 * p):.8f}\n"
+        for p in (0.02, 0.05, 0.1, 0.2, 0.4, 0.7, 0.9)
+    ),
+    {
+        "column_roles": {
+            key.replace("[bar]", "[p/p0]"): role
+            for key, role in MAPPING["column_roles"].items()
+        },
+        "unit_overrides": {**MAPPING["unit_overrides"], "pressure": "p/p0"},
+        "pressure_basis": "relative",
+    },
+)
+
 
 ###############################################################################
 @pytest.fixture
@@ -58,9 +76,14 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
 
 
 ###############################################################################
-def _import(client: TestClient, name: str = "Two zeolites") -> int:
-    mapping = {**MAPPING, "dataset_name": name}
-    files = {"file": ("fit.csv", CSV.encode("utf-8"), "text/csv")}
+def _import(
+    client: TestClient,
+    name: str = "Two zeolites",
+    csv: str = CSV,
+    overrides: dict[str, Any] | None = None,
+) -> int:
+    mapping = {**MAPPING, **(overrides or {}), "dataset_name": name}
+    files = {"file": ("fit.csv", csv.encode("utf-8"), "text/csv")}
     validation = client.post(
         "/api/v1/datasets/import/validate",
         data={"mapping": json.dumps(mapping)},
@@ -365,6 +388,52 @@ def test_only_displayable_units_are_advertised_and_accepted(
     parameters = detail["experiments"][0]["results"][0]["parameters"]
     assert "mmol/kg" in parameters[0]["unit"]
     assert "kPa" in parameters[0]["unit"]
+
+
+###############################################################################
+def test_relative_pressure_results_are_shown_without_a_pressure_unit(
+    client: TestClient,
+) -> None:
+    dataset_id = _import(client, "Relative", *RELATIVE_IMPORT)
+    detail = _run(
+        client,
+        {
+            "dataset_id": dataset_id,
+            "name": "Relative",
+            "models": ["langmuir", "freundlich"],
+        },
+    )
+    results = {
+        item["model"]: {p["name"]: p for p in item["parameters"]}
+        for item in detail["experiments"][0]["results"]
+    }
+    # The pressures already are p/p0, so K must not be scaled by the default bar.
+    assert results["langmuir"]["k"]["value"] == pytest.approx(5.0, rel=1e-3)
+    assert results["langmuir"]["k"]["unit"] == "1⁻¹"
+    assert "bar" not in results["freundlich"]["k"]["unit"]
+    assert results["freundlich"]["k"]["standard_error"] > 0
+
+
+###############################################################################
+def test_a_failure_while_saving_stores_no_partial_results(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dataset_id = _import(client)
+    service = client.app.state.core_container.fitting_service
+    original = service._persistence_record
+
+    def record(computation: Any, series: dict[str, Any]) -> dict[str, Any]:
+        if series["isotherm_name"] == "B":
+            raise RuntimeError("disk full")
+        return original(computation, series)
+
+    monkeypatch.setattr(service, "_persistence_record", record)
+    detail = _run(
+        client, {"dataset_id": dataset_id, "name": "Broken", "models": ["langmuir"]}
+    )
+    assert detail["status"] == "failed"
+    assert detail["message"] == "disk full"
+    assert detail["experiments"] == []
 
 
 ###############################################################################
