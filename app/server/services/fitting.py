@@ -332,6 +332,10 @@ class FittingService:
             raise ValueError(
                 "max_evaluations exceeds the configured maximum iteration ceiling."
             )
+        # Relative-pressure results are always shown as p/p0, so the pressure unit
+        # only ever applies to absolute pressures.
+        pressure_factor(payload.display_units.pressure, "absolute")
+        UnitRegistry.uptake_factor_to_mol_kg(payload.display_units.uptake)
         keys, effective, overrides = self._resolve_models(payload)
         with self._start_lock:
             if self.job_manager.is_job_running(self.JOB_TYPE):

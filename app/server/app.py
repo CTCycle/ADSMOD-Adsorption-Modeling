@@ -136,8 +136,6 @@ def capabilities(request: Request) -> CapabilitiesResponse:
 def configuration(request: Request) -> FittingConfigurationResponse:
     config: AdsmodConfig = request.app.state.runtime.config
     fitting = config.application.fitting
-    pressure_units = tuple(UnitRegistry.PRESSURE_TO_PA)
-    uptake_units = tuple(dict.fromkeys(UnitRegistry.UPTAKE_ALIASES.values()))
     return FittingConfigurationResponse(
         supported_optimizers=tuple(
             get_args(FittingSessionRequest.model_fields["optimizer"].annotation)
@@ -152,8 +150,8 @@ def configuration(request: Request) -> FittingConfigurationResponse:
         ),
         default_weighting="unweighted",
         display_units=DisplayUnitCapabilities(
-            pressure=pressure_units + ("1", "%"),
-            uptake=uptake_units,
+            pressure=tuple(UnitRegistry.PRESSURE_TO_PA),
+            uptake=UnitRegistry.display_uptake_units(),
             default_pressure="bar",
             default_uptake="mmol/g",
         ),

@@ -419,6 +419,19 @@ class UnitRegistry:
 
     # -------------------------------------------------------------------------
     @classmethod
+    def display_uptake_units(cls) -> tuple[str, ...]:
+        """Uptake units that need no molar mass, so any result can be shown in them."""
+        units: list[str] = []
+        for unit in dict.fromkeys(cls.UPTAKE_ALIASES.values()):
+            try:
+                cls.uptake_factor_to_mol_kg(unit)
+            except UnitConversionError:
+                continue
+            units.append(unit)
+        return tuple(units)
+
+    # -------------------------------------------------------------------------
+    @classmethod
     def uptake_from_mol_kg(
         cls, value: float, unit: object, molar_mass_g_mol: float | None = None
     ) -> float:

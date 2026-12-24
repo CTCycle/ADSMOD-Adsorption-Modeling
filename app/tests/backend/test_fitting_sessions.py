@@ -338,6 +338,36 @@ def test_ineligible_experiments_can_be_skipped_explicitly(
 
 
 ###############################################################################
+def test_only_displayable_units_are_advertised_and_accepted(
+    client: TestClient,
+) -> None:
+    dataset_id = _import(client)
+    base = {"dataset_id": dataset_id, "name": "Units", "models": ["freundlich"]}
+    for units, message in (
+        ({"pressure": "furlong"}, "Unsupported pressure unit 'furlong'"),
+        ({"pressure": "p/p0"}, "dimensional pressure display unit"),
+        ({"uptake": "furlong"}, "Unsupported uptake unit 'furlong'"),
+        ({"uptake": "mg/g"}, "molar mass"),
+    ):
+        response = client.post(
+            "/api/v1/fitting/sessions", json={**base, "display_units": units}
+        )
+        assert response.status_code == 400, units
+        assert message in response.json()["detail"]
+    assert client.get("/api/v1/fitting/sessions").json()["total"] == 0
+
+    advertised = client.get("/api/v1/system/configuration").json()["display_units"]
+    assert set(advertised["pressure"]).isdisjoint({"1", "%"})
+    assert set(advertised["uptake"]).isdisjoint({"mg/g", "g/g", "wt%"})
+    detail = _run(
+        client, {**base, "display_units": {"pressure": "kPa", "uptake": "mmol/kg"}}
+    )
+    parameters = detail["experiments"][0]["results"][0]["parameters"]
+    assert "mmol/kg" in parameters[0]["unit"]
+    assert "kPa" in parameters[0]["unit"]
+
+
+###############################################################################
 def test_cancelling_says_that_finished_fits_were_discarded(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
