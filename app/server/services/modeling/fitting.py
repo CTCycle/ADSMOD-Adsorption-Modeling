@@ -764,7 +764,9 @@ class ModelSolver:
                 return self.failure(
                     spec,
                     pressure,
-                    f"Optimizer did not converge: {result.message}",
+                    f"The fit did not converge within {max_evaluations} iterations. "
+                    "Raise the maximum iterations, or use a model with fewer "
+                    "parameters: these data may not determine all of them.",
                     function_evaluations=int(result.nfev),
                 )
             optimal = np.asarray(result.x, dtype=np.float64)

@@ -339,6 +339,20 @@ def test_converged_start_is_used_when_an_equal_start_ran_out_of_evaluations(
 
 
 ###############################################################################
+def test_undetermined_model_is_not_reported_as_converged() -> None:
+    # Experiment B of sample_adsorption.csv: a single step cannot determine two
+    # sites, and the objective keeps falling along a flat valley. Stopping there
+    # used to report a "converged" fit worse than the nested one-site model.
+    pressure = np.array([196.0, 225.0, 254.0, 283.0, 305.0, 327.0, 414.0])
+    uptake = np.array([125.0, 223.0, 445.0, 589.0, 662.0, 669.0, 860.0])
+
+    result = _fit(MODEL_SPECS["dual_site_langmuir"], pressure, uptake)
+
+    assert result.status == "failed"
+    assert "did not converge within 2000 iterations" in result.message
+
+
+###############################################################################
 @pytest.mark.parametrize("weighting", ["unweighted", "inverse_sigma"])
 @pytest.mark.parametrize("with_zeros", [False, True])
 def test_metrics_match_an_independent_reference(
