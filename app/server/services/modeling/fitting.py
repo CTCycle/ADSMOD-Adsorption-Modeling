@@ -65,6 +65,8 @@ class FitComputation:
     standard_errors: np.ndarray | None
     ci95_low: np.ndarray | None
     ci95_high: np.ndarray | None
+    lower_bounds: np.ndarray | None
+    upper_bounds: np.ndarray | None
     metrics: MetricResult
     predicted: np.ndarray
     curve_pressure: np.ndarray
@@ -826,6 +828,8 @@ class ModelSolver:
                 standard_errors=standard_errors,
                 ci95_low=ci_low,
                 ci95_high=ci_high,
+                lower_bounds=lower,
+                upper_bounds=upper,
                 metrics=metrics,
                 predicted=predicted,
                 curve_pressure=curve_pressure,
@@ -873,6 +877,8 @@ class ModelSolver:
             standard_errors=None,
             ci95_low=None,
             ci95_high=None,
+            lower_bounds=None,
+            upper_bounds=None,
             metrics=MetricResult(
                 values={
                     key: None

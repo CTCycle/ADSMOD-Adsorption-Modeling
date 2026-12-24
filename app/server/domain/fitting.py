@@ -125,6 +125,8 @@ class FittedParameter(BaseModel):
     standard_error: float | None
     ci95_low: float | None
     ci95_high: float | None
+    lower_bound: float | None
+    upper_bound: float | None
     unit: str
 
 

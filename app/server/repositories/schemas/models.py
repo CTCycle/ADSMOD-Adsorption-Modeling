@@ -631,6 +631,9 @@ class FitParameter(Base):
     standard_error_canonical: Mapped[float | None] = mapped_column(Float)
     ci95_low_canonical: Mapped[float | None] = mapped_column(Float)
     ci95_high_canonical: Mapped[float | None] = mapped_column(Float)
+    # The interval the solver searched; NULL when stored by an earlier version.
+    lower_bound_canonical: Mapped[float | None] = mapped_column(Float)
+    upper_bound_canonical: Mapped[float | None] = mapped_column(Float)
     unit_canonical: Mapped[str] = mapped_column(String(128), nullable=False)
 
     result: Mapped[FitResult] = relationship(back_populates="parameters", lazy="raise")

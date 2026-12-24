@@ -83,6 +83,8 @@ How to read the results:
   the normal distribution when the measurement uncertainties are known (inverse-sigma weighting) and
   Student's t otherwise. Sessions fitted before 2026-12-24 do not show them for Freundlich `k` and
   Redlich-Peterson `a` in units other than Pa; fit the data again to obtain them.
+- "Search range used" is the interval the solver searched for each parameter: the configured limits,
+  narrowed around the data of that experiment. A parameter that ends on it is reported in a warning.
 - R² and adjusted R² are undefined when the uptake is constant. Uptake that is zero everywhere cannot
   be fitted.
 - "Did not converge" usually means that the data cannot determine every parameter of that model.

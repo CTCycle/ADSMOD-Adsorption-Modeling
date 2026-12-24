@@ -508,6 +508,10 @@ def test_dual_site_bound_warning_names_the_reported_site() -> None:
     assert fit.parameters[3] == pytest.approx(1.0)
     assert any("'qsat2' reached its upper" in item for item in fit.warnings)
     assert not any("'qsat1' reached its upper" in item for item in fit.warnings)
+    # The reported limits belong to the reported sites as well.
+    assert fit.upper_bounds[3] == 1.0
+    assert np.all(fit.lower_bounds <= fit.parameters)
+    assert np.all(fit.parameters <= fit.upper_bounds)
 
 
 ###############################################################################

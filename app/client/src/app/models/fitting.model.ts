@@ -109,6 +109,9 @@ export interface FittedParameter {
     standard_error: number | null;
     ci95_low: number | null;
     ci95_high: number | null;
+    /** The interval the solver searched; null in sessions saved by an earlier version. */
+    lower_bound: number | null;
+    upper_bound: number | null;
     unit: string;
 }
 

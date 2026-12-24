@@ -63,9 +63,10 @@
                         <div><dt>Weighting</dt><dd>{{ weightingLabels[session.weighting] }}</dd></div>
                         <div><dt>Max iterations</dt><dd>{{ session.max_evaluations }}</dd></div>
                     </dl>
+                    <p class="note">Each fit searches within these limits, narrowed to suit the data of its experiment. The range it used is listed with its parameters below, unless the session was saved by an earlier version.</p>
                     <div class="table-wrap">
                         <table class="bounds-table">
-                            <caption>Effective parameter bounds (Pa, mol/kg)</caption>
+                            <caption>Configured parameter limits (Pa, mol/kg)</caption>
                             <thead><tr><th scope="col">Model</th><th scope="col">Parameter</th><th scope="col">Lower</th><th scope="col">Upper</th></tr></thead>
                             <tbody>
                                 @for (row of boundsEntries(); track row.model + row.parameter) {
@@ -159,6 +160,15 @@
                                                         <dd>{{ formatNumber(parameter.value) }}@if (parameter.standard_error !== null) { ± {{ formatNumber(parameter.standard_error) }}} {{ parameter.unit === '1' ? '' : parameter.unit }}@if (parameter.ci95_low !== null && parameter.ci95_high !== null) {&ngsp;<span class="ci">({{ formatNumber(parameter.ci95_low) }} to {{ formatNumber(parameter.ci95_high) }})</span>}</dd>
                                                     }
                                                 </dl>
+                                                @if (fit.parameters[0].lower_bound !== null) {
+                                                    <h5>Search range used</h5>
+                                                    <dl class="fitting-result-parameters">
+                                                        @for (parameter of fit.parameters; track parameter.name) {
+                                                            <dt>{{ parameter.name }}</dt>
+                                                            <dd>{{ formatNumber(parameter.lower_bound) }} to {{ formatNumber(parameter.upper_bound) }} {{ parameter.unit === '1' ? '' : parameter.unit }}</dd>
+                                                        }
+                                                    </dl>
+                                                }
                                                 <h5>Other metrics</h5>
                                                 <dl class="fitting-result-parameters">
                                                     @for (metric of detailMetrics; track metric.key) {

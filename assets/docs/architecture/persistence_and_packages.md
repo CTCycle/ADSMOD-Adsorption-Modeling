@@ -15,7 +15,9 @@ Core owns the active database and its Alembic baseline under
 `app/server/migrations`. SQLite and PostgreSQL share the same schema. The
 history starts at the root revision `20261110_unified_baseline`, which creates
 the unified adsorption tables; later revisions chain linearly from it.
-`20261224_fit_covariance` adds the nullable `fit_results.parameter_covariance`.
+`20261224_fit_covariance` adds the nullable `fit_results.parameter_covariance`,
+and `20261224_fit_search_range` the nullable `lower_bound_canonical` and
+`upper_bound_canonical` of `fit_parameters`.
 Startup upgrades an empty database, or one at a known revision of this chain, to
 the head; an older application version then refuses that database. Startup never
 infers or silently adopts an unknown schema. Databases

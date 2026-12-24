@@ -8131,6 +8131,28 @@
             ],
             "title": "Ci95 High"
           },
+          "lower_bound": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lower Bound"
+          },
+          "upper_bound": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper Bound"
+          },
           "unit": {
             "type": "string",
             "title": "Unit"
@@ -8144,6 +8166,8 @@
           "standard_error",
           "ci95_low",
           "ci95_high",
+          "lower_bound",
+          "upper_bound",
           "unit"
         ],
         "title": "FittedParameter"

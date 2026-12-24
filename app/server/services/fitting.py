@@ -472,6 +472,8 @@ class FittingService:
                             if computation.ci95_high is not None
                             else None
                         ),
+                        "lower_bound_canonical": float(computation.lower_bounds[index]),
+                        "upper_bound_canonical": float(computation.upper_bounds[index]),
                         "unit_canonical": parameter_unit(
                             parameter,
                             pressure_unit="1" if pressure_basis == "relative" else "Pa",
@@ -857,6 +859,8 @@ class FittingService:
                     standard_error=error,
                     ci95_low=low,
                     ci95_high=high,
+                    lower_bound=shown(item.lower_bound_canonical),
+                    upper_bound=shown(item.upper_bound_canonical),
                     unit=unit,
                 )
             )

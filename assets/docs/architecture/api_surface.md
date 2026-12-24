@@ -70,7 +70,10 @@ The unified backend serves all versioned routes under `/api/v1`:
   `inverse_sigma` weighting lacks uncertainties, or a display unit is unknown or
   needs a molar mass (mg/g, g/g, wt%). Global defaults replace the
   canonical `ModelSpec` bounds inside the solver (data-driven heuristics still
-  apply within them); session overrides never change the globals. The effective
+  apply within them); session overrides never change the globals. Each fitted
+  parameter returns the interval actually searched as `lower_bound` and
+  `upper_bound`, in display units (null in sessions saved before it was
+  recorded). The effective
   bounds, overrides, experiment input hashes, and model version are stored in
   `fitting_sessions.configuration`. Sessions still `running` at startup are
   marked failed ("Interrupted by application restart"). Staleness compares only the

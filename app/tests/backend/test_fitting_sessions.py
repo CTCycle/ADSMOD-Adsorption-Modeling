@@ -219,6 +219,18 @@ def test_session_fits_every_experiment_with_snapshot_and_lifecycle(  # noqa: PLR
             "toth",
         }
         assert experiment["best_model"] in {"langmuir", "toth"}
+        # The range searched for each parameter, in the session's display units:
+        # the affinity limits come from the pressures (0.1 to 4 bar), the
+        # capacity limits are the global ones set above.
+        fits = {item["model"]: item["parameters"] for item in experiment["results"]}
+        searched = {
+            (model, item["name"]): (item["lower_bound"], item["upper_bound"])
+            for model, parameters in fits.items()
+            for item in parameters
+        }
+        assert searched["langmuir", "k"] == pytest.approx((2.5e-7, 1e4))
+        assert searched["langmuir", "qsat"] == pytest.approx((0.5, 50.0))
+        assert searched["toth", "t"] == pytest.approx((0.2, 3.0))
     snapshot = detail["configuration"]["model_bounds"]
     assert snapshot["langmuir"]["qsat"] == {"lower": 0.5, "upper": 50.0}
     assert snapshot["toth"]["t"] == {"lower": 0.2, "upper": 3.0}

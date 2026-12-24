@@ -478,7 +478,7 @@ def test_postgres_creation_permission_error_is_actionable(
 
 # Alembic quality
 
-HEAD_REVISION = "20261224_fit_covariance"
+HEAD_REVISION = "20261224_fit_search_range"
 RETIRED_TABLES = {"training_datasets", "training_samples", "fitting_runs"}
 RETIRED_SETTINGS_COLUMNS = {
     "runtime_host",
@@ -569,6 +569,10 @@ def test_baseline_database_with_fits_is_upgraded_in_place(tmp_path: Path) -> Non
             "VALUES (1, 1, 'A', 'freundlich', '2.1', 'success', '', 6, 2, '[]', "
             "'[]', '[]')"
         )
+        connection.execute(
+            "INSERT INTO fit_parameters (result_id, name, position, value_canonical, "
+            "unit_canonical) VALUES (1, 'n', 1, 2.5, '1')"
+        )
 
     result = migrate_database(settings)
 
@@ -577,6 +581,10 @@ def test_baseline_database_with_fits_is_upgraded_in_place(tmp_path: Path) -> Non
         assert connection.execute(
             "SELECT model_name, parameter_covariance FROM fit_results"
         ).fetchall() == [("freundlich", None)]
+        assert connection.execute(
+            "SELECT value_canonical, lower_bound_canonical, upper_bound_canonical "
+            "FROM fit_parameters"
+        ).fetchall() == [(2.5, None, None)]
 
 
 ###############################################################################
