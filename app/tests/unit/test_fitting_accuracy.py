@@ -11,6 +11,9 @@ from server.services.modeling.fitting import (
     FittingPipeline,
     ModelSolver,
     compute_metrics,
+    display_standard_error,
+    parameter_to_display,
+    related_exponent,
     with_bounds,
 )
 from server.services.modeling.models import MODEL_SPECS, langmuir
@@ -404,3 +407,90 @@ def test_all_zero_uptake_is_a_failed_fit() -> None:
     assert fit.status == "failed"
     assert "zero" in fit.message
     assert fit.parameters is None
+
+
+###############################################################################
+def _noisy_uptake(key: str, pressure: np.ndarray) -> np.ndarray:
+    uptake = MODEL_SPECS[key].function(pressure, *GROUND_TRUTH[key][0])
+    return uptake * (1 + 0.02 * np.cos(3 * np.arange(pressure.size)))
+
+
+@pytest.mark.parametrize(
+    "key", ["langmuir", "sips", "freundlich", "toth", "redlich_peterson"]
+)
+def test_displayed_uncertainty_matches_a_fit_made_in_display_units(key: str) -> None:
+    # Freundlich K and Redlich-Peterson a convert through a fitted exponent, so
+    # their uncertainty in bar depends on the covariance with that exponent.
+    bar, spec = 1e5, MODEL_SPECS[key]
+    pressure = np.geomspace(1e3, 1e6, 15)
+    uptake = _noisy_uptake(key, pressure)
+    fit = _fit(spec, pressure, uptake)
+    direct = _fit(spec, pressure / bar, uptake)
+
+    for index, parameter in enumerate(spec.parameters):
+        shown = parameter_to_display(
+            parameter,
+            fit.parameters[index],
+            pressure_factor_value=bar,
+            uptake_factor_value=1.0,
+            related_value=related_exponent(spec, fit.parameters),
+        )
+        error = display_standard_error(
+            spec,
+            index,
+            fit.parameters,
+            fit.covariance,
+            pressure_factor_value=bar,
+            uptake_factor_value=1.0,
+        )
+        assert shown == pytest.approx(direct.parameters[index], rel=1e-3)
+        assert error == pytest.approx(direct.standard_errors[index], rel=1e-2)
+
+
+###############################################################################
+def test_conditioning_does_not_depend_on_the_pressure_unit() -> None:
+    uptake = langmuir(PRESSURE_PA, 1e-11, 4e5) * (1 + 0.01 * np.cos(np.arange(8)))
+    in_pascal = _fit(MODEL_SPECS["langmuir"], PRESSURE_PA, uptake)
+    rescaled = _fit(MODEL_SPECS["langmuir"], PRESSURE_PA / 1e5, uptake)
+    assert in_pascal.condition_number == pytest.approx(
+        rescaled.condition_number, rel=0.05
+    )
+
+    uptake = _noisy_uptake("langmuir", PRESSURE_PA)
+    condition = _fit(MODEL_SPECS["langmuir"], PRESSURE_PA, uptake).condition_number
+    assert condition is not None and condition < 100
+
+
+###############################################################################
+def test_known_uncertainties_use_the_normal_quantile() -> None:
+    uptake = _noisy_uptake("langmuir", PRESSURE_PA)
+    sigma = np.full(PRESSURE_PA.size, 0.05)
+    spec = MODEL_SPECS["langmuir"]
+    known = _fit(spec, PRESSURE_PA, uptake, sigma=sigma, weighting="inverse_sigma")
+    estimated = _fit(spec, PRESSURE_PA, uptake)
+
+    # Two-sided 95% quantiles: normal, and Student t with 8 - 2 degrees of freedom.
+    for fit, quantile in ((known, 1.959964), (estimated, 2.446912)):
+        half_width = (fit.ci95_high - fit.ci95_low) / 2
+        np.testing.assert_allclose(half_width / fit.standard_errors, quantile, 1e-6)
+
+
+###############################################################################
+def test_dual_site_bound_warning_names_the_reported_site() -> None:
+    # Site 1 is capped below the weak site, so the sites are swapped on output.
+    spec = with_bounds(
+        MODEL_SPECS["dual_site_langmuir"],
+        {
+            "k1": ParameterBounds(lower=1e-7, upper=5e-6),
+            "qsat1": ParameterBounds(lower=0.1, upper=1.0),
+            "k2": ParameterBounds(lower=5e-5, upper=1e-2),
+        },
+    )
+    pressure = np.geomspace(1e3, 1e6, 20)
+    uptake = langmuir(pressure, 2e-4, 1.5) + langmuir(pressure, 2e-6, 3.0)
+
+    fit = _fit(spec, pressure, uptake)
+
+    assert fit.parameters[3] == pytest.approx(1.0)
+    assert any("'qsat2' reached its upper" in item for item in fit.warnings)
+    assert not any("'qsat1' reached its upper" in item for item in fit.warnings)

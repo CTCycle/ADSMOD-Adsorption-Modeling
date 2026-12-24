@@ -26,7 +26,9 @@ from server.services.modeling.models import (
 )
 
 
-CONDITION_WARNING = 1e12
+# Beyond this condition number of the column-scaled Jacobian, the weakest direction
+# is within the finite-difference error (sqrt of machine epsilon) of the Jacobian.
+CONDITION_WARNING = 1.0 / math.sqrt(np.finfo(np.float64).eps)
 CURVE_POINT_COUNT = 200
 MODEL_VERSION = "2.2"
 # SciPy's default 1e-8 can stop measurably short of the optimum on the nearly
@@ -59,6 +61,7 @@ class FitComputation:
     status: str
     message: str
     parameters: np.ndarray | None
+    covariance: np.ndarray | None
     standard_errors: np.ndarray | None
     ci95_low: np.ndarray | None
     ci95_high: np.ndarray | None
@@ -275,6 +278,68 @@ def parameter_to_display(
             / uptake_factor_value
         )
     return value
+
+
+###############################################################################
+def _exponent_index(spec: ModelSpec) -> int | None:
+    names = [parameter.name for parameter in spec.parameters]
+    return next((names.index(name) for name in ("n", "beta") if name in names), None)
+
+
+###############################################################################
+def related_exponent(spec: ModelSpec, values: np.ndarray) -> float:
+    """The fitted exponent that a coefficient's unit depends on, or 1."""
+    index = _exponent_index(spec)
+    return 1.0 if index is None else float(values[index])
+
+
+###############################################################################
+def converts_through_exponent(
+    parameter: ParameterSpec, pressure_factor_value: float
+) -> bool:
+    """Whether the display conversion itself depends on a fitted exponent."""
+    return pressure_factor_value != 1.0 and parameter.unit_kind in {
+        "freundlich",
+        "pressure^-beta",
+    }
+
+
+###############################################################################
+def display_standard_error(
+    spec: ModelSpec,
+    index: int,
+    values: np.ndarray,
+    covariance: np.ndarray,
+    *,
+    pressure_factor_value: float,
+    uptake_factor_value: float,
+) -> float:
+    """Delta-method standard error of one parameter in display units.
+
+    With K' = K f^(1/n) / u the gradient has a term in n as well as in K, so the
+    covariance of the two enters. Scaling the canonical standard error of K alone
+    ignores it, and K and n are strongly correlated.
+    """
+    parameter = spec.parameters[index]
+    exponent_index = _exponent_index(spec)
+    exponent = related_exponent(spec, values)
+    unit_scale = parameter_to_display(
+        parameter,
+        1.0,
+        pressure_factor_value=pressure_factor_value,
+        uptake_factor_value=uptake_factor_value,
+        related_value=exponent,
+    )
+    gradient = np.zeros(len(spec.parameters))
+    gradient[index] = unit_scale
+    if exponent_index is not None and converts_through_exponent(
+        parameter, pressure_factor_value
+    ):
+        slope = -1.0 / exponent**2 if parameter.unit_kind == "freundlich" else 1.0
+        gradient[exponent_index] = (
+            float(values[index]) * unit_scale * math.log(pressure_factor_value) * slope
+        )
+    return math.sqrt(max(float(gradient @ covariance @ gradient), 0.0))
 
 
 ###############################################################################
@@ -500,11 +565,7 @@ class ModelSolver:
             pressure_unit, "relative" if relative else "absolute"
         )
         _, q_factor, _ = UnitRegistry.uptake_factor_to_mol_kg(uptake_unit, None)
-        fitted = {
-            parameter.name: float(value)
-            for parameter, value in zip(spec.parameters, optimal, strict=True)
-        }
-        related = fitted.get("n", fitted.get("beta", 1.0))
+        related = related_exponent(spec, optimal)
         warnings: list[str] = []
         for parameter, value, low, high in zip(
             spec.parameters, optimal, lower, upper, strict=True
@@ -550,56 +611,53 @@ class ModelSolver:
 
     # -------------------------------------------------------------------------
     @staticmethod
-    def _parameter_uncertainty(
-        *,
-        optimal: np.ndarray,
-        jacobian: np.ndarray,
-        rank: int,
-        condition: float,
-        sigma: np.ndarray | None,
-        residuals: np.ndarray,
-        observation_count: int,
-    ) -> tuple[list[str], np.ndarray | None, np.ndarray | None, np.ndarray | None]:
-        """Return warnings, standard errors, and 95% CI bounds for the fit."""
-        warnings: list[str] = []
-        parameter_count = optimal.size
-        if rank < parameter_count:
-            warnings.append(
-                "Parameter uncertainty is unavailable because the Jacobian is rank deficient."
-            )
-            return warnings, None, None, None
-        if not math.isfinite(condition) or condition > CONDITION_WARNING:
-            warnings.append(
-                "The fit is poorly conditioned; parameter estimates may not be identifiable."
-            )
-            return warnings, None, None, None
+    def _covariance(
+        jacobian: np.ndarray, residuals: np.ndarray, *, known_sigma: bool
+    ) -> tuple[list[str], np.ndarray | None, int, float]:
+        """Return warnings, the covariance or None, and the Jacobian rank and condition.
 
-        dof = observation_count - parameter_count
-        covariance = None
-        if sigma is not None:
-            covariance = np.linalg.inv(jacobian.T @ jacobian)
-        elif dof <= 0:
-            warnings.append(
-                "Parameter uncertainty is undefined because residual degrees of freedom are not positive."
+        Columns are scaled to unit length first, so rank and conditioning describe
+        the identifiability of the parameters and not the units they are fitted in,
+        and the SVD avoids forming JᵀJ, which would square the condition number.
+        """
+        norms = np.linalg.norm(jacobian, axis=0)
+        norms = np.where(norms > 0, norms, 1.0)
+        _, singular, basis = np.linalg.svd(jacobian / norms, full_matrices=False)
+        cutoff = singular[0] * max(jacobian.shape) * np.finfo(np.float64).eps
+        rank = int(np.sum(singular > cutoff))
+        condition = float(singular[0] / singular[-1]) if singular[-1] > 0 else math.inf
+        if rank < jacobian.shape[1]:
+            return (
+                [
+                    "Parameter uncertainty is unavailable because the Jacobian is rank deficient."
+                ],
+                None,
+                rank,
+                condition,
             )
-        else:
-            variance = float(np.sum(residuals**2)) / dof
-            covariance = np.linalg.inv(jacobian.T @ jacobian) * variance
-        diagonal = np.array([-1.0]) if covariance is None else np.diag(covariance)
-        if np.any(diagonal < 0) or not np.all(np.isfinite(diagonal)):
-            warnings.append(
-                "Parameter uncertainty is unavailable because covariance is invalid."
+        if condition > CONDITION_WARNING:
+            return (
+                [
+                    "The fit is poorly conditioned; parameter estimates may not be identifiable."
+                ],
+                None,
+                rank,
+                condition,
             )
-            return warnings, None, None, None
-        standard_errors = np.sqrt(diagonal)
-        from scipy.stats import t as student_t  # deferred: scipy loads on first fit
+        covariance = (basis.T / singular**2) @ basis / np.outer(norms, norms)
+        if not known_sigma:
+            dof = jacobian.shape[0] - jacobian.shape[1]
+            covariance = covariance * float(np.sum(residuals**2)) / dof
+        return [], covariance, rank, condition
 
-        critical = float(student_t.ppf(0.975, dof))
-        return (
-            warnings,
-            standard_errors,
-            optimal - critical * standard_errors,
-            optimal + critical * standard_errors,
+    # -------------------------------------------------------------------------
+    @staticmethod
+    def _critical_value(degrees_of_freedom: int, *, known_sigma: bool) -> float:
+        """Two-sided 95% quantile; Student t only when the variance is estimated."""
+        from scipy.stats import norm, t  # deferred: scipy loads on first fit
+
+        return float(
+            norm.ppf(0.975) if known_sigma else t.ppf(0.975, degrees_of_freedom)
         )
 
     # -------------------------------------------------------------------------
@@ -711,21 +769,23 @@ class ModelSolver:
                 )
             optimal = np.asarray(result.x, dtype=np.float64)
             jacobian = np.asarray(result.jac, dtype=np.float64)
-            rank = int(np.linalg.matrix_rank(jacobian))
-            condition = (
-                float(np.linalg.cond(jacobian))
-                if jacobian.size and rank > 0
-                else math.inf
+            if spec.key == "dual_site_langmuir" and optimal[0] < optimal[2]:
+                # Site 1 is always reported as the higher-affinity site.
+                order = np.array([2, 3, 0, 1])
+                optimal, jacobian = optimal[order], jacobian[:, order]
+                lower, upper = lower[order], upper[order]
+            warnings, covariance, rank, condition = self._covariance(
+                jacobian,
+                np.asarray(result.fun, dtype=np.float64),
+                known_sigma=fit_sigma is not None,
             )
-            warnings, standard_errors, ci_low, ci_high = self._parameter_uncertainty(
-                optimal=optimal,
-                jacobian=jacobian,
-                rank=rank,
-                condition=condition,
-                sigma=fit_sigma,
-                residuals=np.asarray(result.fun, dtype=np.float64),
-                observation_count=pressure.size,
-            )
+            standard_errors = ci_low = ci_high = None
+            if covariance is not None:
+                standard_errors = np.sqrt(np.diag(covariance))
+                half_width = standard_errors * self._critical_value(
+                    pressure.size - parameter_count, known_sigma=fit_sigma is not None
+                )
+                ci_low, ci_high = optimal - half_width, optimal + half_width
             warnings.extend(
                 self._bound_warnings(
                     spec,
@@ -736,22 +796,6 @@ class ModelSolver:
                     display_units=display_units,
                 )
             )
-
-            if spec.key == "dual_site_langmuir" and optimal[0] < optimal[2]:
-                permutation = np.array([2, 3, 0, 1])
-                optimal = optimal[permutation]
-                if standard_errors is not None:
-                    standard_errors = standard_errors[permutation]
-                    ci_low = ci_low[permutation] if ci_low is not None else None
-                    ci_high = ci_high[permutation] if ci_high is not None else None
-                predicted = self.models.evaluate(
-                    spec.key,
-                    pressure,
-                    optimal,
-                    temperature_k=temperature_k,
-                    pressure_basis=pressure_basis,  # type: ignore[arg-type]
-                    saturation_pressure_pa=saturation_pressure_pa,
-                )
 
             metrics = compute_metrics(
                 uptake,
@@ -776,6 +820,7 @@ class ModelSolver:
                 status=status,
                 message=str(result.message),
                 parameters=optimal,
+                covariance=covariance,
                 standard_errors=standard_errors,
                 ci95_low=ci_low,
                 ci95_high=ci_high,
@@ -825,6 +870,7 @@ class ModelSolver:
             status="failed",
             message=message,
             parameters=None,
+            covariance=None,
             standard_errors=None,
             ci95_low=None,
             ci95_high=None,

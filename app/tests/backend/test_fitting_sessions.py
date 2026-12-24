@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from server.app import create_app
 from server.configurations.settings import AdsmodConfig, DatabaseConfig, UserSettings
@@ -254,6 +255,50 @@ def test_session_fits_every_experiment_with_snapshot_and_lifecycle(  # noqa: PLR
     assert client.get(f"/api/v1/fitting/sessions/{detail['id']}").status_code == 404
     assert client.get(f"/api/v1/datasets/{dataset_id}").status_code == 200
     assert client.get("/api/v1/fitting/sessions").json()["total"] == 1
+
+
+###############################################################################
+def test_uncertainties_that_need_a_missing_covariance_are_hidden(
+    client: TestClient,
+) -> None:
+    dataset_id = _import(client)
+    detail = _run(
+        client,
+        {"dataset_id": dataset_id, "name": "F", "models": ["freundlich", "langmuir"]},
+    )
+
+    def parameters(payload: dict[str, Any], model: str) -> dict[str, dict[str, Any]]:
+        result = next(
+            item
+            for item in payload["experiments"][0]["results"]
+            if item["model"] == model
+        )
+        return {item["name"]: item for item in result["parameters"]}
+
+    shown = parameters(detail, "freundlich")["k"]
+    assert shown["standard_error"] > 0
+    half_width = (shown["ci95_high"] - shown["ci95_low"]) / 2
+    n = parameters(detail, "freundlich")["n"]
+    assert half_width / shown["standard_error"] == pytest.approx(
+        (n["ci95_high"] - n["ci95_low"]) / 2 / n["standard_error"]
+    )
+
+    # Fits stored by 4.0.x have no covariance.
+    database = client.app.state.core_container.fitting_service.results.database
+    with database.transaction() as session:
+        session.execute(text("UPDATE fit_results SET parameter_covariance = NULL"))
+    old = client.get(f"/api/v1/fitting/sessions/{detail['id']}").json()
+
+    k = parameters(old, "freundlich")["k"]
+    assert k["value"] == shown["value"]
+    assert (k["standard_error"], k["ci95_low"], k["ci95_high"]) == (None, None, None)
+    assert parameters(old, "freundlich")["n"] == n
+    assert parameters(old, "langmuir") == parameters(detail, "langmuir")
+    warnings = {
+        item["model"]: item["warnings"] for item in old["experiments"][0]["results"]
+    }
+    assert any("fit it again" in item for item in warnings["freundlich"])
+    assert not any("fit it again" in item for item in warnings["langmuir"])
 
 
 ###############################################################################

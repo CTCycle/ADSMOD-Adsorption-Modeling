@@ -588,6 +588,8 @@ class FitResult(Base):
     predicted_curve: Mapped[list[Any]] = mapped_column(JSONList, nullable=False)
     warnings: Mapped[list[Any]] = mapped_column(JSONList, nullable=False, default=list)
     rank: Mapped[int | None] = mapped_column(Integer)
+    # Canonical units, parameter order of the model; NULL when undefined or stored by 4.0.x.
+    parameter_covariance: Mapped[list[Any] | None] = mapped_column(JSONList)
 
     session: Mapped[FittingSession] = relationship(
         back_populates="results", lazy="raise"

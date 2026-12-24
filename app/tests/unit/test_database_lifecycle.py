@@ -478,7 +478,7 @@ def test_postgres_creation_permission_error_is_actionable(
 
 # Alembic quality
 
-HEAD_REVISION = "20261110_unified_baseline"
+HEAD_REVISION = "20261224_fit_covariance"
 RETIRED_TABLES = {"training_datasets", "training_samples", "fitting_runs"}
 RETIRED_SETTINGS_COLUMNS = {
     "runtime_host",
@@ -512,7 +512,7 @@ def test_packaged_history_is_linear_from_one_root_and_matches_current_models(
         revisions = tuple(script.walk_revisions())
 
         head, root = revisions[0], revisions[-1]
-        assert root.revision == INITIAL_REVISION == HEAD_REVISION
+        assert root.revision == INITIAL_REVISION
         assert root.down_revision is None
         for newer, older in zip(revisions, revisions[1:]):
             assert newer.down_revision == older.revision
@@ -532,6 +532,51 @@ def test_packaged_history_is_linear_from_one_root_and_matches_current_models(
             command.check(config)
     finally:
         manager.dispose()
+
+
+###############################################################################
+def test_baseline_database_with_fits_is_upgraded_in_place(tmp_path: Path) -> None:
+    path = tmp_path / "v401.db"
+    settings = _sqlite_settings(str(path))
+    manager = DatabaseManager(settings)
+    try:
+        config = build_alembic_config()
+        with manager.engine.begin() as connection:
+            config.attributes["connection"] = connection
+            command.upgrade(config, INITIAL_REVISION)
+    finally:
+        manager.dispose()
+    now = "2026-11-20 10:00:00"
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "INSERT INTO datasets (id, name, normalized_name, source, description, "
+            "tags, provenance, created_at, updated_at) "
+            "VALUES (1, 'D', 'd', 'uploaded', '', '[]', '{}', ?, ?)",
+            (now, now),
+        )
+        connection.execute(
+            "INSERT INTO fitting_sessions (id, name, dataset_id, dataset_name, "
+            "isotherm_ids, input_sha256, optimizer, weighting, max_evaluations, "
+            "pressure_display_unit, uptake_display_unit, configuration, status, "
+            "message, log, created_at) VALUES (1, 'S', 1, 'D', '[]', '0', 'trf', "
+            "'unweighted', 10, 'bar', 'mmol/g', '{}', 'completed', '', '[]', ?)",
+            (now,),
+        )
+        connection.execute(
+            "INSERT INTO fit_results (id, session_id, isotherm_name, model_name, "
+            "model_version, status, convergence_message, observation_count, "
+            "parameter_count, predicted_observations, predicted_curve, warnings) "
+            "VALUES (1, 1, 'A', 'freundlich', '2.1', 'success', '', 6, 2, '[]', "
+            "'[]', '[]')"
+        )
+
+    result = migrate_database(settings)
+
+    assert (result.before, result.after) == ((INITIAL_REVISION,), (HEAD_REVISION,))
+    with sqlite3.connect(path) as connection:
+        assert connection.execute(
+            "SELECT model_name, parameter_covariance FROM fit_results"
+        ).fetchall() == [("freundlich", None)]
 
 
 ###############################################################################

@@ -36,10 +36,13 @@ from server.services.modeling.fitting import (
     MODEL_VERSION,
     FitComputation,
     FittingPipeline,
+    converts_through_exponent,
     display_parameter_value,
+    display_standard_error,
     parameter_unit,
     pressure_factor,
     raise_if_cancelled,
+    related_exponent,
 )
 from server.services.modeling.models import AdsorptionModels, ModelSpec
 from server.common.units import UnitRegistry
@@ -441,11 +444,7 @@ class FittingService:
         pressure_basis = series["pressure_basis"]
         parameters: list[dict[str, Any]] = []
         if computation.parameters is not None:
-            related = {
-                parameter.name: computation.parameters[index]
-                for index, parameter in enumerate(computation.spec.parameters)
-            }
-            related_value = float(related.get("n", related.get("beta", 1.0)))
+            related_value = related_exponent(computation.spec, computation.parameters)
             for index, parameter in enumerate(computation.spec.parameters):
                 parameters.append(
                     {
@@ -503,6 +502,11 @@ class FittingService:
             ],
             "warnings": computation.warnings,
             "rank": computation.rank,
+            "parameter_covariance": (
+                None
+                if computation.covariance is None
+                else computation.covariance.tolist()
+            ),
             "parameters": parameters,
         }
 
@@ -791,14 +795,12 @@ class FittingService:
         )
         _, q_factor, _ = UnitRegistry.uptake_factor_to_mol_kg(uptake_unit, None)
         stored = {item.name: item for item in result.parameters}
-        related_param = stored.get("n") or stored.get("beta")
-        related = float(related_param.value_canonical) if related_param else 1.0
+        items = [stored[item.name] for item in spec.parameters if item.name in stored]
+        values = np.array([item.value_canonical for item in items])
+        related = related_exponent(spec, values) if items else 1.0
         parameters: list[FittedParameter] = []
-        for parameter in spec.parameters:
-            item = stored.get(parameter.name)
-            if item is None:
-                continue
-
+        warnings = list(result.warnings)
+        for index, (parameter, item) in enumerate(zip(spec.parameters, items)):
             shown = partial(
                 display_parameter_value,
                 parameter=parameter,
@@ -806,20 +808,45 @@ class FittingService:
                 uptake_factor_value=q_factor,
                 related_value=related,
             )
+            value = float(shown(item.value_canonical) or 0.0)
+            unit = parameter_unit(
+                parameter,
+                pressure_unit=shown_pressure,
+                uptake_unit=uptake_unit,
+                related_value=related,
+            )
+            error = shown(item.standard_error_canonical)
+            low = shown(item.ci95_low_canonical)
+            high = shown(item.ci95_high_canonical)
+            if error and converts_through_exponent(parameter, p_factor):
+                if result.parameter_covariance is None:
+                    error = low = high = None
+                    warnings.append(
+                        f"The uncertainty of '{parameter.name}' cannot be given in "
+                        f"{unit} for a fit saved by an earlier version; fit it again "
+                        "to obtain it."
+                    )
+                else:
+                    # The interval keeps the quantile used when it was fitted.
+                    quantile = (high - low) / (2.0 * error)
+                    error = display_standard_error(
+                        spec,
+                        index,
+                        values,
+                        np.array(result.parameter_covariance),
+                        pressure_factor_value=p_factor,
+                        uptake_factor_value=q_factor,
+                    )
+                    low, high = value - quantile * error, value + quantile * error
             parameters.append(
                 FittedParameter(
                     name=parameter.name,
                     label=parameter.label,
-                    value=float(shown(item.value_canonical) or 0.0),
-                    standard_error=shown(item.standard_error_canonical),
-                    ci95_low=shown(item.ci95_low_canonical),
-                    ci95_high=shown(item.ci95_high_canonical),
-                    unit=parameter_unit(
-                        parameter,
-                        pressure_unit=shown_pressure,
-                        uptake_unit=uptake_unit,
-                        related_value=related,
-                    ),
+                    value=value,
+                    standard_error=error,
+                    ci95_low=low,
+                    ci95_high=high,
+                    unit=unit,
                 )
             )
         return SessionModelResult(
@@ -833,7 +860,7 @@ class FittingService:
             metrics=FitMetrics(
                 **{name: getattr(result, name) for name in METRIC_NAMES}
             ),
-            warnings=list(result.warnings),
+            warnings=warnings,
         )
 
     # -------------------------------------------------------------------------
