@@ -62,6 +62,17 @@ def temkin(pressure: np.ndarray, k: float, beta: float) -> np.ndarray:
 
 
 ###############################################################################
+def _non_negative_temkin(predicted: np.ndarray, beta: float) -> np.ndarray:
+    # At K = 1/p_min the product Kp can round just below 1; only a rounding-sized
+    # negative loading is treated as zero.
+    if np.any(predicted < -1e-12 * beta):
+        raise ValueError(
+            "Temkin parameters produce negative uptake within the fitted domain."
+        )
+    return np.maximum(predicted, 0.0)
+
+
+###############################################################################
 def toth(pressure: np.ndarray, k: float, qsat: float, t: float) -> np.ndarray:
     kp = k * pressure
     return qsat * kp / np.power(1.0 + np.power(kp, t), 1.0 / t)
@@ -326,10 +337,8 @@ class AdsorptionModels:
         else:
             predicted = spec.function(p, *params)
 
-        if spec.key == "temkin" and np.any(predicted < 0):
-            raise ValueError(
-                "Temkin parameters produce negative uptake within the fitted domain."
-            )
+        if spec.key == "temkin":
+            predicted = _non_negative_temkin(predicted, params[1])
         if not np.all(np.isfinite(predicted)):
             raise ValueError(f"{spec.name} produced non-finite predictions.")
         return np.asarray(predicted, dtype=np.float64)

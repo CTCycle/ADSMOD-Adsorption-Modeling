@@ -28,7 +28,10 @@ from server.services.modeling.models import (
 
 CONDITION_WARNING = 1e12
 CURVE_POINT_COUNT = 200
-MODEL_VERSION = "2.1"
+MODEL_VERSION = "2.2"
+# SciPy's default 1e-8 can stop measurably short of the optimum on the nearly
+# linear part of a saturating isotherm, where the objective is almost flat.
+SOLVER_TOLERANCE = 1e-12
 
 
 ###############################################################################
@@ -299,7 +302,7 @@ def _fit_residual(
     temperature_k: float,
     pressure_basis: str,
     saturation_pressure_pa: float | None,
-    sigma: np.ndarray | None,
+    scale: np.ndarray | float,
 ) -> np.ndarray:
     predicted = models.evaluate(
         model_name,
@@ -309,15 +312,7 @@ def _fit_residual(
         pressure_basis=pressure_basis,  # type: ignore[arg-type]
         saturation_pressure_pa=saturation_pressure_pa,
     )
-    return _fit_residual_values(uptake, predicted, sigma)
-
-
-###############################################################################
-def _fit_residual_values(
-    uptake: np.ndarray, predicted: np.ndarray, sigma: np.ndarray | None
-) -> np.ndarray:
-    values = uptake - predicted
-    return values / sigma if sigma is not None else values
+    return (uptake - predicted) / scale
 
 
 ###############################################################################
@@ -341,6 +336,7 @@ class ModelSolver:
         q_max = max(float(np.max(uptake)), np.finfo(float).eps)
         q_median = max(float(np.median(uptake)), np.finfo(float).eps)
 
+        bounds = {item.name: (item.lower, item.upper) for item in spec.parameters}
         initial: list[float] = []
         lower: list[float] = []
         upper: list[float] = []
@@ -361,9 +357,15 @@ class ModelSolver:
                 low = max(parameter.lower, q_max * 1e-8)
                 high = min(parameter.upper, q_max * 100.0)
             elif parameter.unit_kind == "freundlich":
-                guess = q_median / (p_median**1.0)
-                low = max(parameter.lower, guess * 1e-6)
-                high = min(parameter.upper, guess * 1e6)
+                guess = q_median / p_median
+                # K = q p^(-1/n), so its plausible range follows the allowed
+                # exponents, with three decades of margin for the data spread.
+                with np.errstate(over="ignore", under="ignore"):
+                    scales = q_median * np.float_power(
+                        p_median, [-1.0 / value for value in bounds["n"]]
+                    )
+                low = max(parameter.lower, float(np.min(scales)) * 1e-3)
+                high = min(parameter.upper, float(np.max(scales)) * 1e3)
             elif parameter.unit_kind == "energy^-2":
                 span = (
                     UnitRegistry.GAS_CONSTANT_J_MOL_K
@@ -404,6 +406,71 @@ class ModelSolver:
             # The denominator term equals 1 at the median pressure.
             return {0: 2.0 * q_median / p_median, 1: p_median ** -initial[2]}
         return {}
+
+    # -------------------------------------------------------------------------
+    @staticmethod
+    def _solve_starts(
+        spec: ModelSpec,
+        starts: list[np.ndarray],
+        residual_arguments: tuple[Any, ...],
+        *,
+        bounds: tuple[np.ndarray, np.ndarray],
+        optimizer: str,
+        max_evaluations: int,
+        stop_event: Any | None,
+    ) -> list[Any]:
+        """Optimize from every start; one start leaving the model's domain is skipped."""
+        from scipy.optimize import least_squares  # deferred: loads on first fit
+
+        candidates = []
+        start_error: ValueError | None = None
+        for start in starts:
+            raise_if_cancelled(stop_event)
+            try:
+                candidates.append(
+                    least_squares(
+                        _fit_residual,
+                        start,
+                        args=residual_arguments,
+                        bounds=bounds,
+                        method=optimizer,
+                        loss="linear",
+                        x_scale="jac",
+                        ftol=SOLVER_TOLERANCE,
+                        xtol=SOLVER_TOLERANCE,
+                        gtol=SOLVER_TOLERANCE,
+                        # The default step is absolute below 1, far larger than
+                        # coefficients such as a D-R beta near 1e-9 mol^2/J^2.
+                        diff_step=float(np.sqrt(np.finfo(np.float64).eps)),
+                        max_nfev=max_evaluations,
+                        callback=(
+                            lambda _result: (
+                                raise_if_cancelled(stop_event)
+                                if stop_event is not None
+                                else None
+                            )
+                        ),
+                    )
+                )
+            except ValueError as exc:
+                start_error = exc
+            raise_if_cancelled(stop_event)
+        if not candidates:
+            raise start_error or ValueError(f"{spec.name} has no usable start.")
+        return candidates
+
+    # -------------------------------------------------------------------------
+    @staticmethod
+    def _best_candidate(candidates: list[Any]) -> Any:
+        """Lowest objective, taking a converged start over an equally good stalled one.
+
+        A stalled start that is materially better is still returned, so the fit is
+        reported as unconverged rather than as a converged worse local minimum.
+        """
+        best = min(candidates, key=lambda item: item.cost)
+        limit = best.cost * (1.0 + 1e-6) + np.finfo(np.float64).eps
+        converged = [item for item in candidates if item.success and item.cost <= limit]
+        return min(converged, key=lambda item: item.cost) if converged else best
 
     # -------------------------------------------------------------------------
     @staticmethod
@@ -584,6 +651,10 @@ class ModelSolver:
                 )
             # Uncertainties shape the objective only when weighting is requested.
             fit_sigma = sigma if weighting == "inverse_sigma" else None
+            # The optimizer's gradient tolerance is absolute. A dimensionless
+            # objective keeps convergence independent of the uptake magnitude; a
+            # constant scale leaves the least-squares optimum unchanged.
+            scale = fit_sigma if fit_sigma is not None else float(np.max(uptake)) or 1.0
 
             starts = [initial]
             if parameter_count >= 3 or spec.key == "dubinin_radushkevich":
@@ -593,57 +664,33 @@ class ModelSolver:
                         np.clip(initial * 2.0, lower, upper),
                     ]
                 )
-            from scipy.optimize import least_squares  # deferred: loads on first fit
-
-            candidates = []
-            for start in starts:
-                raise_if_cancelled(stop_event)
-                result = least_squares(
-                    _fit_residual,
-                    start,
-                    args=(
-                        self.models,
-                        spec.key,
-                        pressure,
-                        uptake,
-                        temperature_k,
-                        pressure_basis,
-                        saturation_pressure_pa,
-                        fit_sigma,
-                    ),
-                    bounds=(lower, upper),
-                    method=optimizer,
-                    loss="linear",
-                    x_scale="jac",
-                    # The default step is absolute below 1, far larger than
-                    # coefficients such as a D-R beta near 1e-9 mol^2/J^2.
-                    diff_step=float(np.sqrt(np.finfo(np.float64).eps)),
-                    max_nfev=max_evaluations,
-                    callback=(
-                        lambda _result: (
-                            raise_if_cancelled(stop_event)
-                            if stop_event is not None
-                            else None
-                        )
-                    ),
-                )
-                raise_if_cancelled(stop_event)
-                predicted_candidate = self.models.evaluate(
+            candidates = self._solve_starts(
+                spec,
+                starts,
+                (
+                    self.models,
                     spec.key,
                     pressure,
-                    result.x,
-                    temperature_k=temperature_k,
-                    pressure_basis=pressure_basis,  # type: ignore[arg-type]
-                    saturation_pressure_pa=saturation_pressure_pa,
-                )
-                candidate_objective = float(
-                    np.sum(
-                        _fit_residual_values(uptake, predicted_candidate, fit_sigma)
-                        ** 2
-                    )
-                )
-                candidates.append((candidate_objective, result, predicted_candidate))
-            _, result, predicted = min(candidates, key=lambda item: item[0])
+                    uptake,
+                    temperature_k,
+                    pressure_basis,
+                    saturation_pressure_pa,
+                    scale,
+                ),
+                bounds=(lower, upper),
+                optimizer=optimizer,
+                max_evaluations=max_evaluations,
+                stop_event=stop_event,
+            )
+            result = self._best_candidate(candidates)
+            predicted = self.models.evaluate(
+                spec.key,
+                pressure,
+                result.x,
+                temperature_k=temperature_k,
+                pressure_basis=pressure_basis,  # type: ignore[arg-type]
+                saturation_pressure_pa=saturation_pressure_pa,
+            )
 
             if not result.success:
                 return self.failure(
@@ -666,7 +713,7 @@ class ModelSolver:
                 rank=rank,
                 condition=condition,
                 sigma=fit_sigma,
-                residuals=uptake - predicted,
+                residuals=np.asarray(result.fun, dtype=np.float64),
                 observation_count=pressure.size,
             )
             warnings.extend(

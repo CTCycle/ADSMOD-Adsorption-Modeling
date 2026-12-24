@@ -198,3 +198,133 @@ def test_small_coefficients_are_recovered(
         scaled = jacobian * scale
         expected = scale * np.sqrt(np.diag(np.linalg.inv(scaled.T @ scaled)) * variance)
         np.testing.assert_allclose(fit.standard_errors, expected, rtol=1e-3)
+
+
+###############################################################################
+# Reference parameters per model in canonical units (Pa, mol/kg, J/mol) and the
+# exponent of the uptake scale carried by each parameter.
+GROUND_TRUTH = {
+    "langmuir": ([2e-5, 4.0], [0, 1]),
+    "sips": ([2e-5, 4.0, 0.7], [0, 1, 0]),
+    "freundlich": ([0.01, 2.5], [1, 0]),
+    "temkin": ([2e-3, 0.6], [0, 1]),
+    "toth": ([3e-5, 4.0, 0.6], [0, 1, 0]),
+    "dubinin_radushkevich": ([6.0, 5e-9], [1, 0]),
+    "dual_site_langmuir": ([2e-4, 1.5, 2e-6, 3.0], [0, 1, 0, 1]),
+    "redlich_peterson": ([1e-4, 3e-5, 0.9], [1, 0, 0]),
+    "jovanovic": ([1e-5, 4.0], [0, 1]),
+}
+
+
+@pytest.mark.parametrize("optimizer", ["trf", "dogbox"])
+@pytest.mark.parametrize("scale", [1e-6, 1.0, 1e3])
+@pytest.mark.parametrize("key", list(GROUND_TRUTH))
+def test_known_parameters_are_recovered_at_any_uptake_scale(
+    key: str, scale: float, optimizer: str
+) -> None:
+    # The optimizer's gradient tolerance is absolute, so an unscaled objective
+    # stops early on small uptakes and still reports convergence.
+    values, exponents = GROUND_TRUTH[key]
+    true = np.array(values) * np.power(scale, exponents)
+    pressure = np.geomspace(1e3, 1e6, 20)
+    options = {
+        "temperature_k": 298.15,
+        "pressure_basis": "absolute",
+        "saturation_pressure_pa": 2e6,
+    }
+    uptake = ModelSolver().models.evaluate(key, pressure, true, **options)
+
+    fit = ModelSolver().fit(
+        spec=MODEL_SPECS[key],
+        pressure=pressure,
+        uptake=uptake,
+        uncertainty=None,
+        optimizer=optimizer,
+        max_evaluations=2000,
+        **options,
+    )
+
+    assert fit.parameters is not None, fit.message
+    np.testing.assert_allclose(fit.parameters, true, rtol=1e-5)
+
+
+###############################################################################
+@pytest.mark.parametrize(("k", "n"), [(0.667, 9.0), (0.465, 8.0), (0.798, 9.9)])
+def test_freundlich_coefficient_window_covers_the_allowed_exponents(
+    k: float, n: float
+) -> None:
+    pressure = np.linspace(1e7, 3e7, 12)
+
+    fit = _fit(MODEL_SPECS["freundlich"], pressure, k * pressure ** (1 / n))
+
+    assert not any("bound" in warning for warning in fit.warnings), fit.warnings
+    np.testing.assert_allclose(fit.parameters, [k, n], rtol=1e-4)
+
+
+###############################################################################
+def test_temkin_tolerates_rounding_at_its_affinity_floor() -> None:
+    # (1/p) * p rounds just below 1 for some pressures, making B ln(Kp) < 0.
+    pressure = next(p for p in np.linspace(100.0, 200.0, 1001) if (1.0 / p) * p < 1.0)
+
+    def evaluate(affinity: float) -> np.ndarray:
+        return ModelSolver().models.evaluate(
+            "temkin",
+            np.array([pressure, 1e5]),
+            [affinity, 0.5],
+            temperature_k=298.15,
+            pressure_basis="absolute",
+            saturation_pressure_pa=None,
+        )
+
+    assert evaluate(1.0 / pressure)[0] == 0.0
+    with pytest.raises(ValueError, match="negative uptake"):
+        evaluate(0.99 / pressure)
+
+
+###############################################################################
+def test_one_failing_start_does_not_fail_the_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import scipy.optimize
+
+    solve = scipy.optimize.least_squares
+    calls: list[int] = []
+
+    def fail_first(*args, **kwargs):  # type: ignore[no-untyped-def]
+        calls.append(1)
+        if len(calls) == 1:
+            raise ValueError("Residuals are not finite in the initial point.")
+        return solve(*args, **kwargs)
+
+    monkeypatch.setattr(scipy.optimize, "least_squares", fail_first)
+    uptake = 4.0 * (3e-5 * PRESSURE_PA) / (1.0 + 3e-5 * PRESSURE_PA)
+
+    fit = _fit(MODEL_SPECS["toth"], PRESSURE_PA, uptake)
+
+    assert fit.parameters is not None, fit.message
+    np.testing.assert_allclose(fit.parameters, [3e-5, 4.0, 1.0], rtol=1e-4)
+
+
+###############################################################################
+def test_converged_start_is_used_when_an_equal_start_ran_out_of_evaluations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import scipy.optimize
+
+    solve = scipy.optimize.least_squares
+    calls: list[int] = []
+
+    def stall_first(*args, **kwargs):  # type: ignore[no-untyped-def]
+        result = solve(*args, **kwargs)
+        calls.append(1)
+        if len(calls) == 1:
+            # Marginally the lowest objective, but unconverged.
+            result.success, result.message = False, "Maximum evaluations reached."
+        else:
+            result.x = result.x * (1 + 1e-7)
+        return result
+
+    monkeypatch.setattr(scipy.optimize, "least_squares", stall_first)
+    uptake = langmuir(PRESSURE_PA, 3e-5, 4.0) * (1 + 0.01 * np.cos(np.arange(8)))
+
+    assert _fit(MODEL_SPECS["toth"], PRESSURE_PA, uptake).status != "failed"
