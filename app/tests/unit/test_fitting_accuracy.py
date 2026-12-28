@@ -339,17 +339,50 @@ def test_converged_start_is_used_when_an_equal_start_ran_out_of_evaluations(
 
 
 ###############################################################################
-def test_undetermined_model_is_not_reported_as_converged() -> None:
+def test_undetermined_model_is_never_a_converged_worse_fit() -> None:
     # Experiment B of sample_adsorption.csv: a single step cannot determine two
-    # sites, and the objective keeps falling along a flat valley. Stopping there
-    # used to report a "converged" fit worse than the nested one-site model.
+    # sites. Rounding decides whether a start gets stuck in the flat valley, so the
+    # pressures are perturbed far below measurement precision to cover the outcomes.
     pressure = np.array([196.0, 225.0, 254.0, 283.0, 305.0, 327.0, 414.0])
     uptake = np.array([125.0, 223.0, 445.0, 589.0, 662.0, 669.0, 860.0])
+    one_site = _fit(MODEL_SPECS["langmuir"], pressure, uptake).metrics.values["sse"]
+    rng = np.random.default_rng(1)
 
-    result = _fit(MODEL_SPECS["dual_site_langmuir"], pressure, uptake)
+    for _ in range(4):
+        result = _fit(
+            MODEL_SPECS["dual_site_langmuir"],
+            pressure * (1 + 1e-13 * rng.standard_normal(pressure.size)),
+            uptake,
+        )
+        if result.status == "failed":
+            assert "did not converge within 2000 iterations" in result.message
+        else:
+            # The one-site model is a special case, so two sites cannot fit worse.
+            assert result.metrics.values["sse"] <= one_site * (1 + 1e-3)
 
-    assert result.status == "failed"
-    assert "did not converge within 2000 iterations" in result.message
+
+###############################################################################
+def test_a_step_size_stop_is_confirmed_by_the_other_algorithm(monkeypatch) -> None:
+    import scipy.optimize
+
+    real, methods = scipy.optimize.least_squares, []
+
+    def collapse_first(*args, **kwargs):
+        methods.append(kwargs["method"])
+        if len(methods) == 1:
+            result = real(*args, **{**kwargs, "max_nfev": 1})
+            result.success, result.status = True, 3
+            return result
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(scipy.optimize, "least_squares", collapse_first)
+
+    result = _fit(
+        MODEL_SPECS["langmuir"], PRESSURE_PA, langmuir(PRESSURE_PA, 3e-5, 4.0)
+    )
+
+    assert methods[:2] == ["trf", "dogbox"]
+    np.testing.assert_allclose(result.parameters, [3e-5, 4.0], rtol=1e-6)
 
 
 ###############################################################################

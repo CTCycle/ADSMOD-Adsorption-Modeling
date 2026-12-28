@@ -34,6 +34,10 @@ MODEL_VERSION = "2.2"
 # SciPy's default 1e-8 can stop measurably short of the optimum on the nearly
 # linear part of a saturating isotherm, where the objective is almost flat.
 SOLVER_TOLERANCE = 1e-12
+# Relative objective difference below which two solutions count as equally good.
+COST_TOLERANCE = 1e-6
+# SciPy's least_squares status for termination on the step size alone.
+XTOL_REACHED = 3
 
 
 ###############################################################################
@@ -502,36 +506,52 @@ class ModelSolver:
         """Optimize from every start; one start leaving the model's domain is skipped."""
         from scipy.optimize import least_squares  # deferred: loads on first fit
 
+        def solve(start: np.ndarray, method: str, evaluations: int) -> Any:
+            return least_squares(
+                _fit_residual,
+                start,
+                args=residual_arguments,
+                bounds=bounds,
+                method=method,
+                loss="linear",
+                x_scale="jac",
+                ftol=SOLVER_TOLERANCE,
+                xtol=SOLVER_TOLERANCE,
+                gtol=SOLVER_TOLERANCE,
+                # The default step is absolute below 1, far larger than
+                # coefficients such as a D-R beta near 1e-9 mol^2/J^2.
+                diff_step=float(np.sqrt(np.finfo(np.float64).eps)),
+                max_nfev=evaluations,
+                callback=(
+                    lambda _result: (
+                        raise_if_cancelled(stop_event)
+                        if stop_event is not None
+                        else None
+                    )
+                ),
+            )
+
         candidates = []
         start_error: ValueError | None = None
         for start in starts:
             raise_if_cancelled(stop_event)
             try:
-                candidates.append(
-                    least_squares(
-                        _fit_residual,
-                        start,
-                        args=residual_arguments,
-                        bounds=bounds,
-                        method=optimizer,
-                        loss="linear",
-                        x_scale="jac",
-                        ftol=SOLVER_TOLERANCE,
-                        xtol=SOLVER_TOLERANCE,
-                        gtol=SOLVER_TOLERANCE,
-                        # The default step is absolute below 1, far larger than
-                        # coefficients such as a D-R beta near 1e-9 mol^2/J^2.
-                        diff_step=float(np.sqrt(np.finfo(np.float64).eps)),
-                        max_nfev=max_evaluations,
-                        callback=(
-                            lambda _result: (
-                                raise_if_cancelled(stop_event)
-                                if stop_event is not None
-                                else None
-                            )
-                        ),
-                    )
-                )
+                result = solve(start, optimizer, max_evaluations)
+                # A step below xtol can also mean that the trust region collapsed in
+                # a flat valley or beside a bound, and the same algorithm stalls there
+                # again. Only a point the other algorithm cannot improve counts.
+                method = optimizer
+                while result.success and result.status == XTOL_REACHED:
+                    used, cost = int(result.nfev), result.cost
+                    if used >= max_evaluations:
+                        result.success = False
+                        break
+                    method = "dogbox" if method == "trf" else "trf"
+                    result = solve(result.x, method, max_evaluations - used)
+                    result.nfev += used
+                    if result.cost >= cost * (1.0 - COST_TOLERANCE):
+                        break
+                candidates.append(result)
             except ValueError as exc:
                 start_error = exc
             raise_if_cancelled(stop_event)
@@ -548,7 +568,7 @@ class ModelSolver:
         reported as unconverged rather than as a converged worse local minimum.
         """
         best = min(candidates, key=lambda item: item.cost)
-        limit = best.cost * (1.0 + 1e-6) + np.finfo(np.float64).eps
+        limit = best.cost * (1.0 + COST_TOLERANCE) + np.finfo(np.float64).eps
         converged = [item for item in candidates if item.success and item.cost <= limit]
         return min(converged, key=lambda item: item.cost) if converged else best
 
