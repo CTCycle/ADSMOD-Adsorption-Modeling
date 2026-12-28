@@ -1,0 +1,134 @@
+<a class="back-link" routerLink="/modeling/bet">← BET analyses</a>
+@if (setupError()) {
+    <p class="notice danger" role="alert">{{ setupError() }}</p>
+}
+@let settings = configuration();
+<div class="workspace">
+    <form class="panel" aria-labelledby="bet-editor-title" (submit)="$event.preventDefault(); save()">
+        <h2 id="bet-editor-title">New BET analysis</h2>
+
+        <label class="field">
+            <span class="field-label">Dataset</span>
+            <select class="select-input" (change)="selectDataset($any($event.target).value)">
+                <option value="">{{ workspace.datasets().length ? 'Select a dataset' : 'No datasets available' }}</option>
+                @for (item of workspace.datasets(); track item.id) {
+                    <option [value]="item.id" [selected]="item.id === datasetId()">{{ item.name }}</option>
+                }
+            </select>
+        </label>
+        @if (experiments(); as page) {
+            @if (page.total > experimentLimit || search()) {
+                <label class="field">
+                    <span class="field-label">Find an experiment</span>
+                    <input class="text-input" type="search" placeholder="Name, adsorbent or gas" [value]="search()" (input)="onSearch($any($event.target).value)" />
+                    <span class="note" role="status">{{ page.total > experimentLimit ? 'Showing ' + experimentLimit + ' of ' + page.total + '. Search to narrow the list.' : page.total + ' found.' }}</span>
+                </label>
+            }
+            <label class="field">
+                <span class="field-label">Experiment</span>
+                <select class="select-input" (change)="selectExperiment($any($event.target).value)">
+                    <option value="" [selected]="!experiment()">Select an experiment</option>
+                    @for (item of choices(); track item.id) {
+                        <option [value]="item.id" [selected]="item.id === experiment()?.id" [disabled]="!item.fitting_eligible">{{ item.name }} · {{ item.adsorbent }} · {{ item.adsorbates.join(' + ') }} · {{ value(item.temperature_k) }} K{{ item.fitting_eligible ? '' : ' (' + item.ineligibility_reason + ')' }}</option>
+                    }
+                </select>
+            </label>
+        }
+
+        @if (experiment(); as selected) {
+            @if (needsSaturationPressure()) {
+                <div class="field">
+                    <label class="field-label" for="bet-p0">Saturation pressure p₀ at {{ value(selected.temperature_k) }} K</label>
+                    <div class="with-unit">
+                        <input id="bet-p0" class="text-input" type="number" min="0" step="any" [placeholder]="selected.saturation_pressure_pa ? 'As recorded' : 'Required'" [value]="settings.saturation_pressure ?? ''" (input)="setNumber('saturation_pressure', $any($event.target).value)" />
+                        <select class="select-input" aria-label="Unit of the saturation pressure" (change)="change({ saturation_pressure_unit: $any($event.target).value })">
+                            @for (unit of pressureUnits(); track unit.symbol) {
+                                <option [value]="unit.symbol" [selected]="unit.symbol === settings.saturation_pressure_unit">{{ unit.label }}</option>
+                            }
+                        </select>
+                    </div>
+                    @if (selected.saturation_pressure_pa) {
+                        <span class="note">Recorded: {{ precise(selected.saturation_pressure_pa) }} Pa. Leave blank to use it.</span>
+                    }
+                </div>
+            } @else {
+                <p class="note">This isotherm is already in relative pressure, so no p₀ is needed.</p>
+            }
+
+            <label class="field">
+                <span class="field-label">Adsorbate properties</span>
+                <select class="select-input" (change)="setAdsorbate($any($event.target).value)">
+                    <option value="" [selected]="!settings.adsorbate">As recorded ({{ selected.adsorbates.join(' + ') }})</option>
+                    @for (item of adsorbates(); track item.key) {
+                        <option [value]="item.key" [selected]="item.key === settings.adsorbate">{{ item.name }}</option>
+                    }
+                </select>
+            </label>
+            <label class="field">
+                <span class="field-label">Cross-sectional area (nm²)</span>
+                <input class="text-input" type="number" min="0" max="5" step="any" placeholder="Reference value" [value]="settings.cross_section_nm2 ?? ''" (input)="setNumber('cross_section_nm2', $any($event.target).value)" />
+                @if (adsorbateSource(); as reference) {
+                    <span class="note">{{ reference.cross_section_nm2 === null ? 'No agreed reference value.' : 'Reference: ' + value(reference.cross_section_nm2) + ' nm².' }} {{ reference.source }}</span>
+                }
+            </label>
+            <label class="field">
+                <span class="field-label">Uptake unit</span>
+                <select class="select-input" (change)="change({ uptake_unit: $any($event.target).value })">
+                    @for (unit of uptakeUnits(); track unit.symbol) {
+                        <option [value]="unit.symbol" [selected]="unit.symbol === settings.uptake_unit">{{ unit.label }}</option>
+                    }
+                </select>
+            </label>
+
+            <div class="field">
+                <span class="field-label">Range of p/p₀ to fit</span>
+                <adsmod-segmented-control label="Range selection" [options]="selections" [value]="settings.selection" (valueChange)="setSelection($event)" />
+                @if (settings.selection === 'manual') {
+                    <div class="pair">
+                        <label class="field">
+                            <span class="note">From</span>
+                            <input class="text-input" type="number" min="0" max="1" step="any" [value]="settings.minimum_relative_pressure ?? ''" (input)="setNumber('minimum_relative_pressure', $any($event.target).value)" />
+                        </label>
+                        <label class="field">
+                            <span class="note">To</span>
+                            <input class="text-input" type="number" min="0" max="1" step="any" [value]="settings.maximum_relative_pressure ?? ''" (input)="setNumber('maximum_relative_pressure', $any($event.target).value)" />
+                        </label>
+                    </div>
+                    @if (rangeIncomplete()) {
+                        <span class="note" role="status">Enter both limits, the lower one first.</span>
+                    }
+                } @else {
+                    <span class="note">Tests every range of consecutive points and keeps the one that best meets the published criteria.</span>
+                }
+            </div>
+
+            <label class="field">
+                <span class="field-label">Analysis name</span>
+                <input class="text-input" type="text" maxlength="120" [value]="name()" (input)="name.set($any($event.target).value)" />
+            </label>
+            @if (saveError()) {
+                <p class="notice danger" role="alert">{{ saveError() }}</p>
+            }
+            <button class="button primary" type="submit" [disabled]="!canSave()">{{ saving() ? 'Saving…' : 'Save analysis' }}</button>
+            <span class="note">Save the analysis to export it as CSV or Excel.</span>
+        }
+    </form>
+
+    <div class="results" [class.busy]="evaluating() || rangeIncomplete()" [attr.aria-busy]="evaluating()">
+        @if (evaluationError()) {
+            <p class="notice warning" role="alert">{{ evaluationError() }}</p>
+        } @else if (evaluation(); as current) {
+            <adsmod-bet-result [result]="current.result" [title]="name() + ' · ' + current.isotherm_name + ' · ' + current.adsorbent" [selectable]="true" (pointPicked)="pick($event)">
+                <p plotHint class="note" role="status">
+                    @if (firstPick() !== null) {
+                        Range starts or ends at p/p₀ = {{ value(firstPick()) }}. Click the point at the other end.
+                    } @else {
+                        To set the range yourself, click its first and last point on the BET plot.
+                    }
+                </p>
+            </adsmod-bet-result>
+        } @else {
+            <section class="panel"><p class="note" role="status">{{ evaluating() ? 'Calculating…' : 'Choose a dataset and an experiment to calculate its BET surface area.' }}</p></section>
+        }
+    </div>
+</div>

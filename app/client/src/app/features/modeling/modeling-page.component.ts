@@ -5,7 +5,7 @@ import { Component, OnInit, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { machineLearningAvailable } from '../../services/system.service';
 
-/** Modeling workspace shell: curve fitting sessions, deep learning, and the adsorption model catalog. */
+/** Modeling workspace shell: curve fitting sessions, BET surface areas, deep learning, and the adsorption model catalog. */
 @Component({
     selector: 'adsmod-modeling-page',
     standalone: true,
@@ -14,6 +14,7 @@ import { machineLearningAvailable } from '../../services/system.service';
         <div class="modeling-workspace">
             <nav class="modeling-tabs" aria-label="Modeling sections">
                 <a routerLink="/modeling/fitting" routerLinkActive="active" ariaCurrentWhenActive="page">Curve Fitting</a>
+                <a routerLink="/modeling/bet" routerLinkActive="active" ariaCurrentWhenActive="page">BET Surface Area</a>
                 @if (deepLearningAvailable()) {
                     <a routerLink="/modeling/deep-learning" routerLinkActive="active" ariaCurrentWhenActive="page">Deep Learning</a>
                 }

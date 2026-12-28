@@ -39,6 +39,9 @@ export const routes: Routes = [
                     { path: 'fitting', loadComponent: () => import('./features/modeling/fitting/sessions-view.component').then((m) => m.SessionsViewComponent) },
                     { path: 'fitting/new', loadComponent: () => import('./features/modeling/fitting/session-wizard.component').then((m) => m.SessionWizardComponent) },
                     { path: 'fitting/:sessionId', loadComponent: () => import('./features/modeling/fitting/session-view.component').then((m) => m.SessionViewComponent) },
+                    { path: 'bet', loadComponent: () => import('./features/modeling/bet/bet-list.component').then((m) => m.BetListComponent) },
+                    { path: 'bet/new', loadComponent: () => import('./features/modeling/bet/bet-editor.component').then((m) => m.BetEditorComponent) },
+                    { path: 'bet/:id', loadComponent: () => import('./features/modeling/bet/bet-analysis.component').then((m) => m.BetAnalysisComponent) },
                     { path: 'models', loadComponent: () => import('./features/modeling/models/adsorption-models-view.component').then((m) => m.AdsorptionModelsViewComponent) },
                     {
                         path: 'deep-learning',

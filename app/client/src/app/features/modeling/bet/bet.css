@@ -22,6 +22,7 @@
 .panel h3 { font-size: 0.95rem; }
 .panel-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--spacing-sm); }
 .panel-head p { margin: 0.2rem 0 0; color: var(--text-secondary); font-size: 0.82rem; }
+.panel-head p a { color: var(--link); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-xs); }
 
 .notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-xs) var(--spacing-sm); margin: 0; padding: 0.55rem 0.75rem; border: 1px solid var(--info-border); border-radius: var(--radius-md); background: var(--info-bg); color: var(--info-text); font-size: 0.82rem; }
