@@ -547,6 +547,12 @@ CRITERION_LABELS = {
 
 
 ###############################################################################
+def _shown(value: float) -> str:
+    """Four significant digits, without an exponent for ordinary magnitudes."""
+    return f"{float(f'{value:.4g}'):g}"
+
+
+###############################################################################
 def _criterion(key: str, passed: bool, detail: str) -> BetCriterion:
     return BetCriterion(
         key=key, label=CRITERION_LABELS[key], passed=passed, detail=detail
@@ -599,7 +605,7 @@ def _criteria(
             and c_constant >= MINIMUM_C,
             "C cannot be calculated because the intercept is zero."
             if c_constant is None
-            else f"C = {c_constant:.4g}."
+            else f"C = {_shown(c_constant)}."
             + (
                 " The BET method does not apply below 2."
                 if c_constant < MINIMUM_C
@@ -618,8 +624,8 @@ def _criteria(
             capacity is not None and low <= capacity <= high,
             "The monolayer capacity cannot be calculated."
             if capacity is None
-            else f"It is {capacity:.4g}; the uptake in the range runs from "
-            f"{low:.4g} to {high:.4g}.",
+            else f"It is {_shown(capacity)}; the uptake in the range runs from "
+            f"{_shown(low)} to {_shown(high)}.",
         ),
         _criterion(
             "agreement",
@@ -705,7 +711,7 @@ def _regression_cautions(
         if (high - low) / area.value > AREA_SPREAD_CAUTION:
             cautions.append(
                 f"The result depends on the range: ranges that pass every criterion "
-                f"give {low:.4g} to {high:.4g} m²/g."
+                f"give {_shown(low)} to {_shown(high)} m²/g."
             )
     return cautions
 
