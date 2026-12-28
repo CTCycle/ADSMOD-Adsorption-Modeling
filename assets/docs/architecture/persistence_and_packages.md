@@ -1,6 +1,6 @@
 # Persistence and packages
 
-Last updated: 2026-12-24
+Last updated: 2026-12-28
 
 ## Backend package
 
@@ -73,6 +73,15 @@ models describe equilibrium adsorption), `fitting_series` fits only the
 adsorption branch; desorption points are never part of a fit or its input hash.
 ML snapshot rows likewise come from the adsorption branch only, and the snapshot
 metadata records `branch: adsorption`.
+
+## BET analyses
+
+`bet_analyses` holds one row per saved analysis: dataset (deleted with it),
+experiment (`isotherm_id` is SET NULL and the names are kept), configuration, input
+hash, method version, verdict, and the main numbers for sorting. The full result,
+including every point used, is stored as JSON, so an old analysis stays
+reproducible after its data change; it is then marked stale. The dataset
+delete-impact response counts these rows too.
 
 ## ML artifacts
 
@@ -165,7 +174,7 @@ column per species are melted to long rows during import, so no per-species
 column is ever stored.
 
 `adsorbents` and `adsorbates` are reusable across datasets; deleting a dataset
-cascades to its experiments, measurements, and fitting sessions but never removes
+cascades to its experiments, measurements, fitting sessions, and BET analyses but never removes
 materials or species, and a material or species cannot be deleted while an
 experiment references it. Edits overwrite stored values in one transaction
 (`DatasetEditRepository.apply`); there is no version history. Edited source

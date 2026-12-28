@@ -1,6 +1,6 @@
 # API surface
 
-Last updated: 2026-12-24
+Last updated: 2026-12-28
 
 ADSMOD exposes one FastAPI backend. Liveness and readiness are available at
 `/health/live` and `/health/ready`; there are no service-specific health
@@ -79,6 +79,18 @@ The unified backend serves all versioned routes under `/api/v1`:
   marked failed ("Interrupted by application restart"). Staleness compares only the
   fitted experiments' hashes; session list items carry `stale` too. The former
   `POST /fitting/run` and `GET /fitting/runs/{id}` are removed.
+- `/bet/*`, BET surface areas (method in [`bet_analysis.md`](bet_analysis.md)):
+  - `GET /adsorbates` (reference cross-sectional areas with their sources)
+  - `POST /evaluate` (`dataset_id`, `isotherm_id`, `configuration`; calculates without saving)
+  - `GET /analyses` (`query`, `verdict[]`, `dataset_id`,
+    `sort=created_at|name|surface_area_m2_g`, `direction`, `page`, `page_size` up
+    to 100), `POST /analyses` (201; takes a `name` and the same input and calculates
+    again on the server), `GET /analyses/{id}`, `DELETE /analyses/{id}` (204)
+  - `GET /analyses/{id}/export?format=csv|xlsx`
+
+  Calculations run within the request; there is no job. Unusable data or conditions
+  return 400 with the reason, unknown records 404. An analysis that fails a
+  check still returns 200 with `verdict: invalid` and a null `surface_area_m2_g`.
 - `/analytics/*` (read-only cross-dataset queries for the dashboards:
   `GET /overview`, and `POST /selection`, `/series`, `/uptake-at-pressure`,
   `/distribution`)

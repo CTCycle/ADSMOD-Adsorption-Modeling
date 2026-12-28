@@ -71,6 +71,10 @@ A fitting session fits every experiment of one dataset. Choose the dataset, sele
 
 A numerical fit describes how a model follows the observations. It does not establish an adsorption mechanism.
 
+### Calculate BET surface areas
+
+Under **Modeling > BET Surface Area**, choose an experiment, enter the saturation pressure if the data are in absolute pressure, and let ADSMOD select the fitting range or set it yourself. The result shows the surface area, monolayer capacity, and C constant with confidence intervals, four plots, and the checks behind the verdict. When a check fails, no surface area is reported, even if the fit looks linear. Saved analyses export to CSV and Excel. The method, references, and validation results are in [BET surface area](assets/docs/architecture/bet_analysis.md).
+
 ### Explore stored measurements
 
 The overview summarizes the database. Explore filters by source, pressure basis, temperature, material, adsorbate, or dataset, then plots isotherm curves, uptake at a selected pressure against temperature, or a value distribution. Views can be linked with their current filters.

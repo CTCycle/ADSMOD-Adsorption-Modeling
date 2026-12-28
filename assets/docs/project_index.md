@@ -1,6 +1,6 @@
 # ADSMOD Project Overview
 
-Last updated: 2026-12-12
+Last updated: 2026-12-28
 
 ## Purpose
 
@@ -63,6 +63,8 @@ captures are not versioned: `assets/QA/` is Git-ignored local output.
   - Unified backend route ownership.
 - [`architecture/persistence_and_packages.md`](architecture/persistence_and_packages.md)
   - Shared backend workspace, persistence ownership, and validation expectations.
+- [`architecture/bet_analysis.md`](architecture/bet_analysis.md)
+  - BET surface area: equations, range selection, validity checks, validation results, and limits.
 - [`architecture/public_data.md`](architecture/public_data.md)
   - Public provider architecture, normalized provenance model, PubChem and COD integrations, structural data, and provider-extension rules.
 - [`architecture/v3_migration_status.md`](architecture/v3_migration_status.md)

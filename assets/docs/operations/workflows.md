@@ -1,6 +1,6 @@
 # ADSMOD User Workflows
 
-Last updated: 2026-12-24
+Last updated: 2026-12-28
 
 ## Main Navigation
 
@@ -15,6 +15,7 @@ The application uses one Angular frontend with these primary routes:
 - `dashboards/overview` and `dashboards/explore` for cross-dataset data exploration
 - Fitting wizard: when some experiments of a dataset cannot be fitted (for example mixtures), tick "Exclude these experiments" to fit the rest; the excluded experiments are listed on the session. The sessions list marks sessions whose data changed as Stale, and when AICc is undefined for every model the best model falls back to RMSE (noted in the session log).
 - `modeling/fitting` for fitting sessions, `modeling/fitting/new` for the new-session wizard, and `modeling/fitting/:id` for one session
+- `modeling/bet` for saved BET analyses, `modeling/bet/new` for a new one, and `modeling/bet/:id` for one analysis
 - `modeling/models` for the adsorption model catalog and global parameter defaults
 - `modeling/deep-learning/:view` for processing, training datasets, checkpoints, and the dashboard (only when deep learning is installed)
 
@@ -62,7 +63,7 @@ acquires external data. The former `public-data` routes are not supported.
    fraction in multi-species experiments and its branch, which the worksheet shows while editing). Save changes validates everything,
    reports field-specific problems, and overwrites the stored values in one transaction; Cancel
    discards the changes. Delete asks for confirmation and states how many experiments, measurements,
-   and fitting sessions are removed; materials and species are kept.
+   fitting sessions, and BET analyses are removed; materials and species are kept.
 6. Open `modeling/fitting` and choose New session.
 7. Complete the four steps: Dataset (readiness shows whether every experiment is eligible), Models
    (only enabled, compatible models), Fitting settings (optimizer, evaluations, weighting, optional
@@ -88,6 +89,23 @@ How to read the results:
 - R² and adjusted R² are undefined when the uptake is constant. Uptake that is zero everywhere cannot
   be fitted.
 - "Did not converge" usually means that the data cannot determine every parameter of that model.
+
+## Calculate A BET Surface Area
+
+1. Open `modeling/bet` and choose New analysis, then a dataset and an experiment. Mixtures and
+   desorption-only experiments cannot be chosen; the list gives the reason.
+2. For absolute pressures, enter the saturation pressure p₀ at the measuring temperature, unless the
+   experiment already has one. Check the adsorbate and its cross-sectional area.
+3. Keep Automatic, or choose Manual and enter the limits. Clicking the first and last point on the BET
+   plot also sets them. The result is recalculated after every change.
+4. Read the verdict first. Valid meets every check, Use with caution also lists what limits the result,
+   and Invalid reports no surface area however good R² looks.
+5. Save the analysis, then export it as CSV or Excel. The files hold the settings, units, checks, verdict,
+   and every point with a mark for those used. "Save all plots (PNG)" works before saving too.
+
+Saved analyses do not change. When the experiment is edited they are marked Stale; "Copy to a new
+analysis" repeats one with its settings on the current data. The method, its checks, and its limits are in
+[`../architecture/bet_analysis.md`](../architecture/bet_analysis.md).
 
 ## Review Species And Material Identities
 

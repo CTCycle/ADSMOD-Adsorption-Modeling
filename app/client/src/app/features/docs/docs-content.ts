@@ -178,6 +178,27 @@ export const DOCS_GROUPS: readonly DocsGroup[] = [
                 tips: ['Disabled models cannot be selected in new sessions.', 'Per-session bound overrides never change the global defaults.', 'A model that did not converge, or has very wide confidence intervals, usually has more parameters than the data can determine.'],
             },
             {
+                id: 'bet-surface-area',
+                title: 'BET Surface Area',
+                intro: 'Calculate the specific surface area of an adsorbent from one measured isotherm.',
+                paragraphs: [
+                    'Neither a fixed pressure range nor a high R² shows that a BET fit is right. ADSMOD tests every range of consecutive points and applies published checks: C is at least 2, n(1 − p/p₀) rises throughout the range, the monolayer capacity lies within it, and its pressure agrees with 1/(√C + 1) within 20%.',
+                    'Valid means that every check is met. Use with caution also lists what limits the result, for example narrow micropores. Invalid means that no surface area can be reported.',
+                ],
+                steps: [
+                    { title: 'Choose an experiment', description: 'Open Modeling > BET Surface Area, select New analysis, then choose a dataset and a single-gas experiment.' },
+                    { title: 'Set the conditions', description: 'For absolute pressures, enter the saturation pressure p₀ at the measuring temperature. Check the gas and its cross-sectional area.' },
+                    { title: 'Select the range', description: 'Keep Automatic, or choose Manual and enter the limits. You can also click the first and last point on the BET plot.' },
+                    { title: 'Read the verdict', description: 'Read the checks and cautions before the surface area, then compare the plots and residuals.' },
+                    { title: 'Save and export', description: 'Save the analysis to export its settings, units, checks, and points as CSV or Excel.' },
+                ],
+                tips: [
+                    'For microporous materials, report the result as an apparent surface area.',
+                    'The confidence interval covers scatter around the line only, not the choice of range or the cross-sectional area.',
+                    'Carbon dioxide and xenon have no agreed cross-sectional area, so enter the one you want to use.',
+                ],
+            },
+            {
                 id: 'adsorption-models',
                 title: 'Adsorption Models',
                 intro: 'The global catalog of adsorption model equations and their default parameter search bounds.',
