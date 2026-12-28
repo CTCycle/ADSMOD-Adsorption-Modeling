@@ -420,9 +420,13 @@ def test_delete_keeps_shared_entities_and_entities_in_use_cannot_be_deleted(
 ###############################################################################
 def _count_selects(manager: DatabaseManager, operation: Any) -> int:
     statements: list[str] = []
+    # The startup catalog sync queries the same engine from its own thread.
+    caller = threading.get_ident()
 
     def record(_conn: Any, _cursor: Any, statement: str, *_args: Any) -> None:
-        if statement.lstrip().upper().startswith(("SELECT", "WITH")):
+        if threading.get_ident() == caller and statement.lstrip().upper().startswith(
+            ("SELECT", "WITH")
+        ):
             statements.append(statement)
 
     event.listen(manager.engine, "before_cursor_execute", record)
