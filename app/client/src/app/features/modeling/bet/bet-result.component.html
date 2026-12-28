@@ -1,0 +1,184 @@
+@let data = result();
+@let regression = data.regression;
+<section class="panel" aria-labelledby="bet-result-title">
+    <h3 id="bet-result-title" class="sr-only">Result</h3>
+    <div class="verdict" role="status">
+        <span class="verdict-pill" [attr.data-verdict]="data.verdict">{{ verdictLabels[data.verdict] }}</span>
+        <span>{{ data.summary }}</span>
+    </div>
+
+    <dl class="facts headline">
+        <div>
+            <dt>BET surface area</dt>
+            @if (data.surface_area_m2_g; as area) {
+                <dd>{{ value(area.value) }} m²/g<small>{{ interval(area) }}</small></dd>
+            } @else {
+                <dd>Not reported<small>{{ regression ? 'The checks below are not all met' : 'No range meets every check' }}</small></dd>
+            }
+        </div>
+        @if (data.surface_area_m2_g && regression) {
+            <div>
+                <dt>Monolayer capacity</dt>
+                <dd>{{ value(regression.monolayer_capacity?.value) }} {{ data.uptake_unit }}<small>{{ interval(regression.monolayer_capacity) }}</small></dd>
+            </div>
+            <div>
+                <dt>C constant</dt>
+                <dd>{{ value(regression.c_constant?.value) }}<small>{{ interval(regression.c_constant) }}</small></dd>
+            </div>
+        }
+        @if (regression) {
+            <div>
+                <dt>Fitted range (p/p₀)</dt>
+                <dd>{{ value(regression.minimum_relative_pressure) }} to {{ value(regression.maximum_relative_pressure) }}<small>{{ regression.point_count }} points</small></dd>
+            </div>
+        }
+    </dl>
+
+    @if (data.cautions.length) {
+        <div class="notice warning">
+            <ul class="plain-list" aria-label="Cautions">
+                @for (caution of data.cautions; track caution) {
+                    <li>{{ caution }}</li>
+                }
+            </ul>
+        </div>
+    }
+
+    <div class="columns">
+        <div>
+            <h3>Checks</h3>
+            <ul class="criteria">
+                @for (criterion of data.criteria; track criterion.key) {
+                    <li>
+                        <span class="mark" [class.failed]="!criterion.passed">{{ criterion.passed ? 'Met' : 'Not met' }}</span>
+                        <div>{{ criterion.label }}<p>{{ criterion.detail }}</p></div>
+                    </li>
+                }
+            </ul>
+        </div>
+        <div>
+            <h3>Regression</h3>
+            @if (regression) {
+                <dl class="facts">
+                    <div><dt>Slope</dt><dd>{{ estimate(regression.slope, data.bet_transform_unit) }}</dd></div>
+                    <div><dt>Intercept</dt><dd>{{ estimate(regression.intercept, data.bet_transform_unit) }}</dd></div>
+                    <div><dt>R² of the line</dt><dd>{{ precise(regression.linear_metrics.r_squared) }}</dd></div>
+                    <div><dt>RMSE of the line</dt><dd>{{ value(regression.linear_metrics.rmse) }} {{ data.bet_transform_unit }}</dd></div>
+                    <div><dt>RMSE of uptake</dt><dd>{{ value(regression.uptake_metrics?.rmse) }} {{ data.uptake_unit }}</dd></div>
+                    <div><dt>MAE of uptake</dt><dd>{{ value(regression.uptake_metrics?.mae) }} {{ data.uptake_unit }}</dd></div>
+                    <div><dt>p/p₀ at monolayer</dt><dd>{{ value(regression.monolayer_relative_pressure) }}<small>1/(√C+1) = {{ value(regression.expected_monolayer_relative_pressure) }}</small></dd></div>
+                </dl>
+                @if (!data.surface_area_m2_g) {
+                    <details>
+                        <summary>Show the rejected values</summary>
+                        <p class="note">These come from the fitted line, but the checks failed. Do not report them as a surface area.</p>
+                        <dl class="facts">
+                            <div><dt>Area from the line</dt><dd>{{ estimate(regression.surface_area_m2_g, 'm²/g') }}</dd></div>
+                            <div><dt>Capacity from the line</dt><dd>{{ estimate(regression.monolayer_capacity, data.uptake_unit) }}</dd></div>
+                            <div><dt>C from the line</dt><dd>{{ estimate(regression.c_constant) }}</dd></div>
+                        </dl>
+                    </details>
+                }
+            } @else {
+                <p class="note">Nothing was fitted. You can still set a range by hand to see which checks it fails.</p>
+            }
+        </div>
+    </div>
+
+    <details>
+        <summary>Conditions and range search</summary>
+        <dl class="facts">
+            <div><dt>Adsorbate</dt><dd>{{ data.adsorbate_name }}</dd></div>
+            <div><dt>Temperature</dt><dd>{{ value(data.temperature_k) }} K</dd></div>
+            <div><dt>Saturation pressure p₀</dt><dd>{{ data.saturation_pressure_pa === null ? 'Not needed (relative pressure)' : precise(data.saturation_pressure_pa) + ' Pa' }}</dd></div>
+            <div><dt>Cross-sectional area</dt><dd>{{ value(data.cross_section_nm2) }} nm²<small>{{ data.cross_section_source }}</small></dd></div>
+            <div><dt>Ranges tested</dt><dd>{{ data.search.evaluated_range_count }}<small>{{ data.search.valid_range_count }} meet every check, with at least {{ data.search.minimum_points }} points</small></dd></div>
+            @if (data.search.area_min_m2_g !== null) {
+                <div><dt>Area across those ranges</dt><dd>{{ value(data.search.area_min_m2_g) }} to {{ value(data.search.area_max_m2_g) }} m²/g</dd></div>
+            }
+            <div><dt>Method version</dt><dd>{{ data.method_version }}</dd></div>
+        </dl>
+    </details>
+    @for (note of data.notes; track note) {
+        <p class="note">{{ note }}</p>
+    }
+</section>
+
+<section class="panel" aria-labelledby="bet-plots-title">
+    <div class="panel-head">
+        <h3 id="bet-plots-title">Plots</h3>
+        <button class="button secondary" type="button" (click)="savePlots()">Save all plots (PNG)</button>
+    </div>
+    @if (imageError()) {
+        <p class="notice danger" role="alert">{{ imageError() }}</p>
+    }
+    <ng-content select="[plotHint]" />
+    <div class="plot-options">
+        @if (regression) {
+            <label><input type="checkbox" [checked]="zoomed()" (change)="zoomed.set(!zoomed())" /> Zoom the BET plot to the fitted range</label>
+        }
+        <label><input type="checkbox" [checked]="logPressure()" (change)="logPressure.set(!logPressure())" /> Log pressure axis for the isotherm and n(1−x)</label>
+    </div>
+    <div class="plots">
+        @for (plot of plots(); track plot.key) {
+            <figure>
+                <figcaption>{{ plot.title }}</figcaption>
+                <div class="plot-canvas"><adsmod-chart [option]="plot.option" [ariaLabel]="plot.ariaLabel" (pointClick)="pick(plot, $event)" /></div>
+            </figure>
+        }
+    </div>
+</section>
+
+<section class="panel" aria-labelledby="bet-points-title">
+    <div class="panel-head">
+        <h3 id="bet-points-title">Measured and fitted values</h3>
+        <button class="button secondary" type="button" [attr.aria-expanded]="pointsOpen()" (click)="pointsOpen.set(!pointsOpen())">{{ pointsOpen() ? 'Hide table' : 'Show table' }}</button>
+    </div>
+    @if (pointsOpen()) {
+        <div class="plot-options">
+            <label><input type="checkbox" [checked]="allPoints()" (change)="allPoints.set(!allPoints()); pointPage.set(1)" /> Include points outside the fit</label>
+        </div>
+        <div class="table-wrap">
+            <table class="points">
+                <caption class="sr-only">Measured and fitted values; x is the relative pressure</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">p/p₀</th>
+                        <th scope="col">Uptake<br>({{ data.uptake_unit }})</th>
+                        <th scope="col">Fitted uptake<br>({{ data.uptake_unit }})</th>
+                        <th scope="col">Residual<br>({{ data.uptake_unit }})</th>
+                        <th scope="col">x/[n(1−x)]<br>({{ data.bet_transform_unit }})</th>
+                        <th scope="col">Fitted line<br>({{ data.bet_transform_unit }})</th>
+                        <th scope="col">Residual<br>({{ data.bet_transform_unit }})</th>
+                        <th scope="col">Used in fit</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (point of pagedPoints(); track $index) {
+                        <tr>
+                            <td>{{ value(point.relative_pressure) }}</td>
+                            <td>{{ value(point.uptake) }}</td>
+                            <td>{{ value(point.fitted_uptake) }}</td>
+                            <td>{{ value(point.uptake_residual) }}</td>
+                            <td>{{ value(point.bet_transform) }}</td>
+                            <td>{{ value(point.fitted_bet_transform) }}</td>
+                            <td>{{ value(point.bet_transform_residual) }}</td>
+                            <td>{{ point.used_in_fit ? 'Yes' : (point.excluded_reason ?? 'No') }}</td>
+                        </tr>
+                    } @empty {
+                        <tr><td colspan="8">No points were used in a fit.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <adsmod-data-pagination
+            [page]="pointPage()"
+            [pageSize]="pointPageSize()"
+            [pageSizes]="[25, 50, 100]"
+            [total]="listedPoints().length"
+            itemLabel="point"
+            (pageChange)="pointPage.set($event)"
+            (pageSizeChange)="pointPageSize.set($event); pointPage.set(1)"
+        />
+    }
+</section>

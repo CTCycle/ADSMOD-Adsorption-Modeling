@@ -54,4 +54,9 @@ export class ChartComponent {
             this.chart()?.setOption(this.option(), { notMerge: true });
         });
     }
+
+    /** The chart as a PNG data URL, without its toolbar. */
+    toDataUrl(backgroundColor: string): string | null {
+        return this.chart()?.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor, excludeComponents: ['toolbox'] }) ?? null;
+    }
 }

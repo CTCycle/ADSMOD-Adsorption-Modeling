@@ -23,7 +23,7 @@ export interface ServiceResult<T> {
     error: string | null;
 }
 
-async function request<T>(path: string, init: RequestInit = { method: 'GET' }): Promise<ServiceResult<T>> {
+export async function request<T>(path: string, init: RequestInit = { method: 'GET' }): Promise<ServiceResult<T>> {
     try {
         const response = await fetchWithTimeout(`${API_BASE_URL}${path}`, init, HTTP_TIMEOUT);
         if (response.status === 204) {
@@ -42,7 +42,7 @@ async function request<T>(path: string, init: RequestInit = { method: 'GET' }): 
     }
 }
 
-const json = (method: string, payload: unknown): RequestInit => ({
+export const json = (method: string, payload: unknown): RequestInit => ({
     method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
