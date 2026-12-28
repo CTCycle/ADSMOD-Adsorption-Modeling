@@ -71,9 +71,9 @@ describe('DeepLearningService', () => {
 
     const statusCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/deep-learning/status')).length;
 
-    // First on purpose: a positive capability answer stays cached for the page's lifetime.
     it('adds the Deep Learning tab when the startup verification finishes after Modeling was opened', async () => {
         TestBed.configureTestingModule({ providers: [provideRouter([])] });
+        await fetchApplicationCapabilities(true); // Another test may have cached a positive answer.
         statuses = [
             deepLearningStatus({ status: 'verifying', available: false, verification: { running: true } as DeepLearningStatus['verification'] }),
             deepLearningStatus(),

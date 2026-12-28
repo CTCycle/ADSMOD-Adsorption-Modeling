@@ -154,13 +154,20 @@ class BackendRun:
         """Wait until ``main`` runs its slow imports.
 
         ``main`` handles signals before it imports pydantic. An earlier signal
-        would interrupt Python's own startup, which ADSMOD cannot handle.
+        would interrupt Python's own startup, which ADSMOD cannot handle. In
+        some virtual environments ``python.exe`` only launches the interpreter,
+        which is then a child process.
         """
         process = psutil.Process(self.pid())
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            if any("_pydantic_core" in item.path for item in process.memory_maps()):
-                return
+            for candidate in [process, *process.children(recursive=True)]:
+                try:
+                    maps = candidate.memory_maps()
+                except psutil.Error:
+                    continue
+                if any("_pydantic_core" in item.path for item in maps):
+                    return
             time.sleep(0.02)
         raise AssertionError(f"Initialization did not begin:\n{self.output()}")
 
