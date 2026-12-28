@@ -33,6 +33,7 @@ from server.repositories.provenance import provenance_entries, references_for_re
 from server.repositories.schemas.models import (
     Adsorbate,
     Adsorbent,
+    BetAnalysis,
     Dataset,
     DatasetImport,
     FittingSession,
@@ -343,11 +344,17 @@ class DatasetRepository:
                     FittingSession.dataset_id == dataset_id
                 )
             )
+            analyses = session.scalar(
+                select(func.count(BetAnalysis.id)).where(
+                    BetAnalysis.dataset_id == dataset_id
+                )
+            )
         return {
             "dataset_id": dataset_id,
             "experiment_count": summary["experiment_count"],
             "observation_count": summary["observation_count"],
             "fitting_session_count": int(runs or 0),
+            "bet_analysis_count": int(analyses or 0),
         }
 
     # -------------------------------------------------------------------------

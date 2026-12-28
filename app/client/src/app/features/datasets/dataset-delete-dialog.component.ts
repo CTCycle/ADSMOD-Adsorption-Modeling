@@ -47,6 +47,8 @@ export class DatasetDeleteDialogComponent {
             const runs = result.data.fitting_session_count;
             const parts = [`${result.data.experiment_count} experiments`, `${result.data.observation_count} measurements`];
             if (runs) parts.push(`${runs} fitting session${runs === 1 ? '' : 's'}`);
+            const analyses = result.data.bet_analysis_count;
+            if (analyses) parts.push(`${analyses} BET ${analyses === 1 ? 'analysis' : 'analyses'}`);
             const removed = `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
             this.message.set(`This permanently removes ${removed}. Materials and species stay available for other datasets.`);
         }

@@ -34,6 +34,7 @@ EXPECTED_TABLES = {
     "adsorption_model_settings",
     "fit_results",
     "fit_parameters",
+    "bet_analyses",
     "training_snapshots",
     "training_snapshot_rows",
     "data_sources",

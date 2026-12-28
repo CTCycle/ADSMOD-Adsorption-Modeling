@@ -5688,6 +5688,10 @@
           "fitting_session_count": {
             "type": "integer",
             "title": "Fitting Session Count"
+          },
+          "bet_analysis_count": {
+            "type": "integer",
+            "title": "Bet Analysis Count"
           }
         },
         "type": "object",
@@ -5695,7 +5699,8 @@
           "dataset_id",
           "experiment_count",
           "observation_count",
-          "fitting_session_count"
+          "fitting_session_count",
+          "bet_analysis_count"
         ],
         "title": "DatasetDeleteImpact"
       },

@@ -478,7 +478,7 @@ def test_postgres_creation_permission_error_is_actionable(
 
 # Alembic quality
 
-HEAD_REVISION = "20261224_fit_search_range"
+HEAD_REVISION = "20261228_bet_analyses"
 RETIRED_TABLES = {"training_datasets", "training_samples", "fitting_runs"}
 RETIRED_SETTINGS_COLUMNS = {
     "runtime_host",

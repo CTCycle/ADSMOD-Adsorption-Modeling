@@ -538,6 +538,53 @@ class FittingSession(Base):
 
 
 ###############################################################################
+class BetAnalysis(Base):
+    """One saved BET surface area analysis, with the points it was calculated from."""
+
+    __tablename__ = "bet_analyses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    dataset_id: Mapped[int] = mapped_column(
+        ForeignKey("datasets.id", ondelete="CASCADE"), nullable=False
+    )
+    dataset_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # NULL once the experiment is gone; the stored result stays readable.
+    isotherm_id: Mapped[int | None] = mapped_column(
+        ForeignKey("isotherms.id", ondelete="SET NULL")
+    )
+    isotherm_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    adsorbent_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    input_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    method_version: Mapped[str] = mapped_column(String(16), nullable=False)
+    configuration: Mapped[dict[str, Any]] = mapped_column(JSONMapping, nullable=False)
+    verdict: Mapped[str] = mapped_column(String(16), nullable=False)
+    # NULL when the analysis is invalid: there is then nothing to report.
+    surface_area_m2_g: Mapped[float | None] = mapped_column(Float)
+    monolayer_capacity_mol_kg: Mapped[float | None] = mapped_column(Float)
+    c_constant: Mapped[float | None] = mapped_column(Float)
+    r_squared: Mapped[float | None] = mapped_column(Float)
+    result: Mapped[dict[str, Any]] = mapped_column(JSONMapping, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, default=utc_now, nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "verdict IN ('valid', 'caution', 'invalid')",
+            name="ck_bet_analyses_verdict",
+        ),
+        CheckConstraint(
+            "verdict != 'invalid' OR surface_area_m2_g IS NULL",
+            name="ck_bet_analyses_invalid_area",
+        ),
+        Index("ix_bet_analyses_created", "created_at"),
+        Index("ix_bet_analyses_dataset", "dataset_id"),
+        Index("ix_bet_analyses_isotherm", "isotherm_id"),
+    )
+
+
+###############################################################################
 class FittingSessionModel(Base):
     __tablename__ = "fitting_session_models"
 

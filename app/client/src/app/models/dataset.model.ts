@@ -91,6 +91,7 @@ export interface DatasetDeleteImpact {
     experiment_count: number;
     observation_count: number;
     fitting_session_count: number;
+    bet_analysis_count: number;
 }
 
 export interface ImportIssue {

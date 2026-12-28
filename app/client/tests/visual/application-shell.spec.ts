@@ -243,7 +243,7 @@ test('datasets, materials, and species stay contained; edits save and deletion i
         } else if (request.method() === 'GET' && pathname.endsWith('/datasets/17')) {
             await route.fulfill(json({ status: 'success', dataset, provenance: {}, latest_import: null }));
         } else if (request.method() === 'GET' && pathname.endsWith('/17/delete-impact')) {
-            await route.fulfill(json({ dataset_id: 17, experiment_count: 1, observation_count: 2, fitting_session_count: 3 }));
+            await route.fulfill(json({ dataset_id: 17, experiment_count: 1, observation_count: 2, fitting_session_count: 3, bet_analysis_count: 0 }));
         } else if (request.method() === 'GET' && pathname.endsWith('/17/experiments')) {
             await route.fulfill(json({ status: 'success', dataset_id: 17, offset: 0, limit: 50, total: 1, experiments: [experimentRecord] }));
         } else if (request.method() === 'GET' && pathname.endsWith('/17/experiments/31/observations')) {

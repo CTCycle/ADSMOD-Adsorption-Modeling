@@ -403,6 +403,7 @@ class DatasetDeleteImpact(BaseModel):
     experiment_count: int
     observation_count: int
     fitting_session_count: int
+    bet_analysis_count: int
 
 
 ###############################################################################
