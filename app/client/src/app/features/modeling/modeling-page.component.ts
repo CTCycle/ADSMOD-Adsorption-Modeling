@@ -1,8 +1,9 @@
 // Copyright © 2023 Thomas Virdis
 // Licensed under the MIT License.
 
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { DeepLearningService } from '../../services/deep-learning.service';
 import { machineLearningAvailable } from '../../services/system.service';
 
 /** Modeling workspace shell: curve fitting sessions, BET surface areas, deep learning, and the adsorption model catalog. */
@@ -43,9 +44,13 @@ import { machineLearningAvailable } from '../../services/system.service';
     `],
 })
 export class ModelingPageComponent implements OnInit {
-    protected readonly deepLearningAvailable = signal(false);
+    private readonly deepLearning = inject(DeepLearningService);
+    private readonly capable = signal(false);
+    protected readonly deepLearningAvailable = computed(() => this.capable() || this.deepLearning.status()?.available === true);
 
     async ngOnInit(): Promise<void> {
-        this.deepLearningAvailable.set(await machineLearningAvailable());
+        this.capable.set(await machineLearningAvailable());
+        // The service keeps polling while a verification runs, so the tab appears once it succeeds.
+        if (!this.capable()) await this.deepLearning.refresh();
     }
 }

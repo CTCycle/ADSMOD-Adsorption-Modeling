@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { waitForMachineLearning } from '../core/guards/machine-learning.guard';
+import { ModelingPageComponent } from '../features/modeling/modeling-page.component';
 import type { DeepLearningStatus } from '../models/deep-learning.model';
 import { DeepLearningService } from './deep-learning.service';
 import { fetchApplicationCapabilities } from './system.service';
@@ -68,6 +70,23 @@ describe('DeepLearningService', () => {
     });
 
     const statusCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/deep-learning/status')).length;
+
+    // First on purpose: a positive capability answer stays cached for the page's lifetime.
+    it('adds the Deep Learning tab when the startup verification finishes after Modeling was opened', async () => {
+        TestBed.configureTestingModule({ providers: [provideRouter([])] });
+        statuses = [
+            deepLearningStatus({ status: 'verifying', available: false, verification: { running: true } as DeepLearningStatus['verification'] }),
+            deepLearningStatus(),
+        ];
+        const fixture = TestBed.createComponent(ModelingPageComponent);
+        const tabs = () => { fixture.detectChanges(); return (fixture.nativeElement as HTMLElement).textContent; };
+        tabs();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(tabs()).not.toContain('Deep Learning');
+        machineLearning = true;
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(tabs()).toContain('Deep Learning');
+    });
 
     it('polls quickly while an operation runs, even with nobody watching, and refreshes capabilities when it ends', async () => {
         const service = TestBed.inject(DeepLearningService);
