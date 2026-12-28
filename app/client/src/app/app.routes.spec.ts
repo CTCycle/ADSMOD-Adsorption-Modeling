@@ -84,7 +84,7 @@ describe('CoreShellComponent', () => {
                 return {
                     ok: true,
                     json: async () => ({
-                        version: '4.0.1',
+                        version: '4.1.0',
                         features: {
                             datasets: true,
                             nist: true,
@@ -102,7 +102,7 @@ describe('CoreShellComponent', () => {
                 }
                 return {
                     ok: true,
-                    json: async () => ({ service: 'backend', version: '4.0.1', state: 'ready' }),
+                    json: async () => ({ service: 'backend', version: '4.1.0', state: 'ready' }),
                 };
             }
             return { ok: false, status: 404, json: async () => ({}) };

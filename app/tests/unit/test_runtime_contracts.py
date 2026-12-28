@@ -59,7 +59,7 @@ def test_duplicate_backend_and_frontend_ports_are_rejected() -> None:
 def test_capability_contract_is_strict() -> None:
     response = CapabilitiesResponse.model_validate(
         {
-            "version": "4.0.1",
+            "version": "4.1.0",
             "features": {
                 "datasets": True,
                 "nist": True,
