@@ -202,6 +202,14 @@ def compute_metrics(
 
 
 ###############################################################################
+def critical_value(degrees_of_freedom: int, *, known_sigma: bool) -> float:
+    """Two-sided 95% quantile; Student t only when the variance is estimated."""
+    from scipy.stats import norm, t  # deferred: scipy loads on first fit
+
+    return float(norm.ppf(0.975) if known_sigma else t.ppf(0.975, degrees_of_freedom))
+
+
+###############################################################################
 def pressure_factor(unit: str, pressure_basis: str) -> float:
     resolved = UnitRegistry.pressure_unit(unit)
     if pressure_basis == "relative":
@@ -653,16 +661,6 @@ class ModelSolver:
         return [], covariance, rank, condition
 
     # -------------------------------------------------------------------------
-    @staticmethod
-    def _critical_value(degrees_of_freedom: int, *, known_sigma: bool) -> float:
-        """Two-sided 95% quantile; Student t only when the variance is estimated."""
-        from scipy.stats import norm, t  # deferred: scipy loads on first fit
-
-        return float(
-            norm.ppf(0.975) if known_sigma else t.ppf(0.975, degrees_of_freedom)
-        )
-
-    # -------------------------------------------------------------------------
     def fit(
         self,
         *,
@@ -786,7 +784,7 @@ class ModelSolver:
             standard_errors = ci_low = ci_high = None
             if covariance is not None:
                 standard_errors = np.sqrt(np.diag(covariance))
-                half_width = standard_errors * self._critical_value(
+                half_width = standard_errors * critical_value(
                     pressure.size - parameter_count, known_sigma=fit_sigma is not None
                 )
                 ci_low, ci_high = optimal - half_width, optimal + half_width
