@@ -143,9 +143,26 @@ class BackendRun:
     def pid(self) -> int:
         pid_file = self.result.with_suffix(".pid")
         deadline = time.monotonic() + 30
-        while not pid_file.exists() and time.monotonic() < deadline:
+        while time.monotonic() < deadline:
+            if pid_file.exists() and pid_file.stat().st_size:
+                break
             time.sleep(0.05)
         return int(pid_file.read_text(encoding="utf-8"))
+
+    # -------------------------------------------------------------------------
+    def wait_initializing(self, timeout: float = 30.0) -> None:
+        """Wait until ``main`` runs its slow imports.
+
+        ``main`` handles signals before it imports pydantic. An earlier signal
+        would interrupt Python's own startup, which ADSMOD cannot handle.
+        """
+        process = psutil.Process(self.pid())
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if any("_pydantic_core" in item.path for item in process.memory_maps()):
+                return
+            time.sleep(0.02)
+        raise AssertionError(f"Initialization did not begin:\n{self.output()}")
 
     # -------------------------------------------------------------------------
     def descendants(self) -> list[psutil.Process]:
@@ -267,10 +284,11 @@ def test_ctrl_c_during_initialization_never_leaves_a_traceback(
     backend_run: BackendRun,
 ) -> None:
     backend_run.start()
-    time.sleep(0.4)  # imports and application creation are still running
+    backend_run.wait_initializing()
     outcome = backend_run.stop()
 
     assert_clean_shutdown(backend_run, outcome)
+    assert "Interrupted during initialization (SIGINT)" in backend_run.output()
 
 
 ###############################################################################
