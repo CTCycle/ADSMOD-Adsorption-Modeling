@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 BetVerdict = Literal["valid", "caution", "invalid"]
 BetAdsorbateKey = Literal[
@@ -164,3 +164,78 @@ class BetResult(BaseModel):
     search: BetRangeSearch
     points: list[BetPoint]
     curve: BetCurve | None
+
+
+###############################################################################
+class BetAdsorbatesResponse(BaseModel):
+    status: Literal["success"] = "success"
+    adsorbates: list[BetAdsorbate]
+
+
+###############################################################################
+class BetEvaluationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dataset_id: int = Field(ge=1)
+    isotherm_id: int = Field(ge=1)
+    configuration: BetConfiguration = Field(default_factory=BetConfiguration)
+
+
+###############################################################################
+class BetAnalysisCreate(BetEvaluationRequest):
+    name: str = Field(min_length=1, max_length=120)
+
+    # -------------------------------------------------------------------------
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("The analysis name must not be blank.")
+        return value.strip()
+
+
+###############################################################################
+class BetEvaluation(BaseModel):
+    """An analysis that has been calculated but not saved."""
+
+    status: Literal["success"] = "success"
+    dataset_name: str
+    isotherm_name: str
+    adsorbent: str
+    adsorbate: str
+    result: BetResult
+
+
+###############################################################################
+class BetAnalysisSummary(BaseModel):
+    id: int
+    name: str
+    dataset_id: int
+    dataset_name: str
+    isotherm_id: int | None
+    isotherm_name: str
+    adsorbent: str
+    verdict: BetVerdict
+    # None for an invalid analysis.
+    surface_area_m2_g: float | None
+    c_constant: float | None
+    created_at: str
+    # True when the experiment changed or was removed after the analysis.
+    stale: bool
+
+
+###############################################################################
+class BetAnalysisListResponse(BaseModel):
+    status: Literal["success"] = "success"
+    items: list[BetAnalysisSummary]
+    total: int
+    page: int
+    page_size: int
+
+
+###############################################################################
+class BetAnalysisDetail(BetAnalysisSummary):
+    status: Literal["success"] = "success"
+    stale_reason: str | None
+    configuration: BetConfiguration
+    result: BetResult

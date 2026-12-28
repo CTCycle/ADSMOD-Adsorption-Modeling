@@ -1895,6 +1895,361 @@
         }
       }
     },
+    "/api/v1/bet/adsorbates": {
+      "get": {
+        "tags": [
+          "bet"
+        ],
+        "summary": "Adsorbates",
+        "operationId": "adsorbates_api_v1_bet_adsorbates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BetAdsorbatesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bet/evaluate": {
+      "post": {
+        "tags": [
+          "bet"
+        ],
+        "summary": "Evaluate",
+        "operationId": "evaluate_api_v1_bet_evaluate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BetEvaluationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BetEvaluation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bet/analyses": {
+      "get": {
+        "tags": [
+          "bet"
+        ],
+        "summary": "List Analyses",
+        "operationId": "list_analyses_api_v1_bet_analyses_get",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Query"
+            }
+          },
+          {
+            "name": "verdict",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "valid",
+                  "caution",
+                  "invalid"
+                ],
+                "type": "string"
+              },
+              "default": [],
+              "title": "Verdict"
+            }
+          },
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "created_at",
+                "name",
+                "surface_area_m2_g"
+              ],
+              "type": "string",
+              "default": "created_at",
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string",
+              "default": "desc",
+              "title": "Direction"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BetAnalysisListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "bet"
+        ],
+        "summary": "Create",
+        "operationId": "create_api_v1_bet_analyses_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BetAnalysisCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BetAnalysisDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bet/analyses/{analysis_id}": {
+      "get": {
+        "tags": [
+          "bet"
+        ],
+        "summary": "Get",
+        "operationId": "get_api_v1_bet_analyses__analysis_id__get",
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Analysis Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BetAnalysisDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "bet"
+        ],
+        "summary": "Delete",
+        "operationId": "delete_api_v1_bet_analyses__analysis_id__delete",
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Analysis Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bet/analyses/{analysis_id}/export": {
+      "get": {
+        "tags": [
+          "bet"
+        ],
+        "summary": "Export",
+        "operationId": "export_api_v1_bet_analyses__analysis_id__export_get",
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Analysis Id"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "csv",
+                "xlsx"
+              ],
+              "type": "string",
+              "default": "csv",
+              "title": "Format"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/identity/reviews": {
       "get": {
         "tags": [
@@ -4626,6 +4981,1132 @@
           "observations"
         ],
         "title": "BasisSpan"
+      },
+      "BetAdsorbate": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "nitrogen",
+              "argon",
+              "krypton",
+              "carbon_dioxide",
+              "xenon",
+              "other"
+            ],
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Aliases"
+          },
+          "cross_section_nm2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cross Section Nm2"
+          },
+          "temperature_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature K"
+          },
+          "critical_temperature_k": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Critical Temperature K"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "aliases",
+          "cross_section_nm2",
+          "temperature_k",
+          "critical_temperature_k",
+          "source"
+        ],
+        "title": "BetAdsorbate",
+        "description": "Reference properties of one adsorptive at its usual measuring temperature."
+      },
+      "BetAdsorbatesResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "success",
+            "title": "Status",
+            "default": "success"
+          },
+          "adsorbates": {
+            "items": {
+              "$ref": "#/components/schemas/BetAdsorbate"
+            },
+            "type": "array",
+            "title": "Adsorbates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "adsorbates"
+        ],
+        "title": "BetAdsorbatesResponse"
+      },
+      "BetAnalysisCreate": {
+        "properties": {
+          "dataset_id": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Dataset Id"
+          },
+          "isotherm_id": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Isotherm Id"
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/BetConfiguration"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dataset_id",
+          "isotherm_id",
+          "name"
+        ],
+        "title": "BetAnalysisCreate"
+      },
+      "BetAnalysisDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "dataset_id": {
+            "type": "integer",
+            "title": "Dataset Id"
+          },
+          "dataset_name": {
+            "type": "string",
+            "title": "Dataset Name"
+          },
+          "isotherm_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isotherm Id"
+          },
+          "isotherm_name": {
+            "type": "string",
+            "title": "Isotherm Name"
+          },
+          "adsorbent": {
+            "type": "string",
+            "title": "Adsorbent"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "caution",
+              "invalid"
+            ],
+            "title": "Verdict"
+          },
+          "surface_area_m2_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surface Area M2 G"
+          },
+          "c_constant": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "C Constant"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          },
+          "status": {
+            "type": "string",
+            "const": "success",
+            "title": "Status",
+            "default": "success"
+          },
+          "stale_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale Reason"
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/BetConfiguration"
+          },
+          "result": {
+            "$ref": "#/components/schemas/BetResult"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "dataset_id",
+          "dataset_name",
+          "isotherm_id",
+          "isotherm_name",
+          "adsorbent",
+          "verdict",
+          "surface_area_m2_g",
+          "c_constant",
+          "created_at",
+          "stale",
+          "stale_reason",
+          "configuration",
+          "result"
+        ],
+        "title": "BetAnalysisDetail"
+      },
+      "BetAnalysisListResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "success",
+            "title": "Status",
+            "default": "success"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BetAnalysisSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "BetAnalysisListResponse"
+      },
+      "BetAnalysisSummary": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "dataset_id": {
+            "type": "integer",
+            "title": "Dataset Id"
+          },
+          "dataset_name": {
+            "type": "string",
+            "title": "Dataset Name"
+          },
+          "isotherm_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isotherm Id"
+          },
+          "isotherm_name": {
+            "type": "string",
+            "title": "Isotherm Name"
+          },
+          "adsorbent": {
+            "type": "string",
+            "title": "Adsorbent"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "caution",
+              "invalid"
+            ],
+            "title": "Verdict"
+          },
+          "surface_area_m2_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surface Area M2 G"
+          },
+          "c_constant": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "C Constant"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "dataset_id",
+          "dataset_name",
+          "isotherm_id",
+          "isotherm_name",
+          "adsorbent",
+          "verdict",
+          "surface_area_m2_g",
+          "c_constant",
+          "created_at",
+          "stale"
+        ],
+        "title": "BetAnalysisSummary"
+      },
+      "BetConfiguration": {
+        "properties": {
+          "adsorbate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "nitrogen",
+                  "argon",
+                  "krypton",
+                  "carbon_dioxide",
+                  "xenon",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adsorbate"
+          },
+          "cross_section_nm2": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 5.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cross Section Nm2"
+          },
+          "saturation_pressure": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saturation Pressure"
+          },
+          "saturation_pressure_unit": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Saturation Pressure Unit",
+            "default": "Pa"
+          },
+          "uptake_unit": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Uptake Unit",
+            "default": "mmol/g"
+          },
+          "selection": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "manual"
+            ],
+            "title": "Selection",
+            "default": "automatic"
+          },
+          "minimum_relative_pressure": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMaximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Relative Pressure"
+          },
+          "maximum_relative_pressure": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum Relative Pressure"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "BetConfiguration"
+      },
+      "BetCriterion": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "passed": {
+            "type": "boolean",
+            "title": "Passed"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "passed",
+          "detail"
+        ],
+        "title": "BetCriterion"
+      },
+      "BetCurve": {
+        "properties": {
+          "relative_pressure": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Relative Pressure"
+          },
+          "uptake": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Uptake"
+          }
+        },
+        "type": "object",
+        "required": [
+          "relative_pressure",
+          "uptake"
+        ],
+        "title": "BetCurve"
+      },
+      "BetEstimate": {
+        "properties": {
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "standard_error": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Standard Error"
+          },
+          "ci95_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci95 Low"
+          },
+          "ci95_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci95 High"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "title": "BetEstimate",
+        "description": "A regression result; the interval is None when it cannot be determined."
+      },
+      "BetEvaluation": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "success",
+            "title": "Status",
+            "default": "success"
+          },
+          "dataset_name": {
+            "type": "string",
+            "title": "Dataset Name"
+          },
+          "isotherm_name": {
+            "type": "string",
+            "title": "Isotherm Name"
+          },
+          "adsorbent": {
+            "type": "string",
+            "title": "Adsorbent"
+          },
+          "adsorbate": {
+            "type": "string",
+            "title": "Adsorbate"
+          },
+          "result": {
+            "$ref": "#/components/schemas/BetResult"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset_name",
+          "isotherm_name",
+          "adsorbent",
+          "adsorbate",
+          "result"
+        ],
+        "title": "BetEvaluation",
+        "description": "An analysis that has been calculated but not saved."
+      },
+      "BetEvaluationRequest": {
+        "properties": {
+          "dataset_id": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Dataset Id"
+          },
+          "isotherm_id": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Isotherm Id"
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/BetConfiguration"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dataset_id",
+          "isotherm_id"
+        ],
+        "title": "BetEvaluationRequest"
+      },
+      "BetMetrics": {
+        "properties": {
+          "r_squared": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R Squared"
+          },
+          "rmse": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rmse"
+          },
+          "mae": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mae"
+          },
+          "sse": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "r_squared",
+          "rmse",
+          "mae",
+          "sse"
+        ],
+        "title": "BetMetrics"
+      },
+      "BetPoint": {
+        "properties": {
+          "relative_pressure": {
+            "type": "number",
+            "title": "Relative Pressure"
+          },
+          "pressure_pa": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pressure Pa"
+          },
+          "uptake": {
+            "type": "number",
+            "title": "Uptake"
+          },
+          "bet_transform": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bet Transform"
+          },
+          "rouquerol_transform": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rouquerol Transform"
+          },
+          "used_in_fit": {
+            "type": "boolean",
+            "title": "Used In Fit"
+          },
+          "excluded_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excluded Reason"
+          },
+          "fitted_bet_transform": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fitted Bet Transform"
+          },
+          "bet_transform_residual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bet Transform Residual"
+          },
+          "fitted_uptake": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fitted Uptake"
+          },
+          "uptake_residual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uptake Residual"
+          }
+        },
+        "type": "object",
+        "required": [
+          "relative_pressure",
+          "pressure_pa",
+          "uptake",
+          "bet_transform",
+          "rouquerol_transform",
+          "used_in_fit"
+        ],
+        "title": "BetPoint"
+      },
+      "BetRangeSearch": {
+        "properties": {
+          "evaluated_range_count": {
+            "type": "integer",
+            "title": "Evaluated Range Count"
+          },
+          "valid_range_count": {
+            "type": "integer",
+            "title": "Valid Range Count"
+          },
+          "minimum_points": {
+            "type": "integer",
+            "title": "Minimum Points"
+          },
+          "area_min_m2_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Min M2 G"
+          },
+          "area_max_m2_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area Max M2 G"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evaluated_range_count",
+          "valid_range_count",
+          "minimum_points",
+          "area_min_m2_g",
+          "area_max_m2_g"
+        ],
+        "title": "BetRangeSearch",
+        "description": "How strongly the result depends on the choice of range."
+      },
+      "BetRegression": {
+        "properties": {
+          "minimum_relative_pressure": {
+            "type": "number",
+            "title": "Minimum Relative Pressure"
+          },
+          "maximum_relative_pressure": {
+            "type": "number",
+            "title": "Maximum Relative Pressure"
+          },
+          "point_count": {
+            "type": "integer",
+            "title": "Point Count"
+          },
+          "slope": {
+            "$ref": "#/components/schemas/BetEstimate"
+          },
+          "intercept": {
+            "$ref": "#/components/schemas/BetEstimate"
+          },
+          "monolayer_capacity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BetEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "c_constant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BetEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "surface_area_m2_g": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BetEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "monolayer_relative_pressure": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monolayer Relative Pressure"
+          },
+          "expected_monolayer_relative_pressure": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Monolayer Relative Pressure"
+          },
+          "linear_metrics": {
+            "$ref": "#/components/schemas/BetMetrics"
+          },
+          "uptake_metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BetMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "minimum_relative_pressure",
+          "maximum_relative_pressure",
+          "point_count",
+          "slope",
+          "intercept",
+          "monolayer_capacity",
+          "c_constant",
+          "surface_area_m2_g",
+          "monolayer_relative_pressure",
+          "expected_monolayer_relative_pressure",
+          "linear_metrics",
+          "uptake_metrics"
+        ],
+        "title": "BetRegression",
+        "description": "The fitted line and everything derived from it, whether or not it is valid."
+      },
+      "BetResult": {
+        "properties": {
+          "method_version": {
+            "type": "string",
+            "title": "Method Version"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "caution",
+              "invalid"
+            ],
+            "title": "Verdict"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "surface_area_m2_g": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BetEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "regression": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BetRegression"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/BetCriterion"
+            },
+            "type": "array",
+            "title": "Criteria"
+          },
+          "cautions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cautions"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "adsorbate": {
+            "type": "string",
+            "enum": [
+              "nitrogen",
+              "argon",
+              "krypton",
+              "carbon_dioxide",
+              "xenon",
+              "other"
+            ],
+            "title": "Adsorbate"
+          },
+          "adsorbate_name": {
+            "type": "string",
+            "title": "Adsorbate Name"
+          },
+          "cross_section_nm2": {
+            "type": "number",
+            "title": "Cross Section Nm2"
+          },
+          "cross_section_source": {
+            "type": "string",
+            "title": "Cross Section Source"
+          },
+          "temperature_k": {
+            "type": "number",
+            "title": "Temperature K"
+          },
+          "saturation_pressure_pa": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saturation Pressure Pa"
+          },
+          "uptake_unit": {
+            "type": "string",
+            "title": "Uptake Unit"
+          },
+          "bet_transform_unit": {
+            "type": "string",
+            "title": "Bet Transform Unit"
+          },
+          "rising_limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rising Limit"
+          },
+          "search": {
+            "$ref": "#/components/schemas/BetRangeSearch"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/BetPoint"
+            },
+            "type": "array",
+            "title": "Points"
+          },
+          "curve": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BetCurve"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "method_version",
+          "verdict",
+          "summary",
+          "surface_area_m2_g",
+          "regression",
+          "criteria",
+          "cautions",
+          "notes",
+          "adsorbate",
+          "adsorbate_name",
+          "cross_section_nm2",
+          "cross_section_source",
+          "temperature_k",
+          "saturation_pressure_pa",
+          "uptake_unit",
+          "bet_transform_unit",
+          "rising_limit",
+          "search",
+          "points",
+          "curve"
+        ],
+        "title": "BetResult"
       },
       "Body_commit_import_api_v1_datasets_import_commit_post": {
         "properties": {

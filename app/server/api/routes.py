@@ -9,6 +9,7 @@ from fastapi import Depends, FastAPI
 
 from server.services.container import CoreServiceContainer
 from server.api.analytics import create_analytics_router
+from server.api.bet import create_bet_router
 from server.api.datasets import create_dataset_router
 from server.api.fitting import create_fitting_router
 from server.api.home import create_home_router
@@ -28,6 +29,7 @@ def register_core_routes(
     for router_factory in (
         create_dataset_router,
         create_fitting_router,
+        create_bet_router,
         create_material_router,
         create_public_data_router,
         create_analytics_router,

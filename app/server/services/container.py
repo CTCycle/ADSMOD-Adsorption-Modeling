@@ -15,6 +15,7 @@ from server.services.providers import (
 )
 from server.services.providers.public_data import RequestBudget
 from server.repositories.analytics import AnalyticsRepository
+from server.repositories.bet import BetRepository
 from server.repositories.database.manager import DatabaseManager
 from server.repositories.dataset_edits import DatasetEditRepository
 from server.repositories.datasets import DatasetRepository
@@ -26,6 +27,7 @@ from server.repositories.identity import IdentityRepository
 from server.repositories.materials import MaterialRepository
 from server.repositories.nist import NISTRepository
 from server.repositories.public_data import PublicDataRepository
+from server.services.bet import BetService
 from server.services.data.analytics import AnalyticsService
 from server.services.data.dataset_editing import DatasetEditService
 from server.services.data.datasets import DatasetService
@@ -92,6 +94,9 @@ class CoreServiceContainer:
             results=self.fitting,
             model_settings=ModelSettingsRepository(self.database),
             job_manager=self.job_manager,
+        )
+        self.bet_service = BetService(
+            datasets=self.datasets, results=BetRepository(self.database)
         )
         self.public_data_sync = PublicDataSyncCoordinator(
             repository=self.public_data_repository,

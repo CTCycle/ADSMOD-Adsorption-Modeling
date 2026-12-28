@@ -126,6 +126,7 @@ class _Conditions:
     adsorbate: BetAdsorbate
     cross_section_nm2: float
     temperature_k: float
+    critical_temperature_k: float | None
     saturation_pressure_pa: float | None
     uptake_unit: str
     # mol/kg per display unit of uptake.
@@ -287,6 +288,11 @@ def _resolve_conditions(
         adsorbate=adsorbate,
         cross_section_nm2=cross_section,
         temperature_k=float(series["temperature_k"]),
+        # The recorded gas decides, so another choice cannot skip this check.
+        critical_temperature_k=(
+            adsorbate_for(series["adsorbate"]).critical_temperature_k
+            or adsorbate.critical_temperature_k
+        ),
         saturation_pressure_pa=saturation_pressure or None,
         uptake_unit=unit,
         uptake_factor=factor,
@@ -628,7 +634,7 @@ def _criteria(
 
 ###############################################################################
 def _temperature_criterion(conditions: _Conditions) -> BetCriterion:
-    critical = conditions.adsorbate.critical_temperature_k
+    critical = conditions.critical_temperature_k
     if critical is None:
         return _criterion(
             "temperature", True, "Not checked: the critical temperature is not known."
@@ -709,7 +715,7 @@ def _condition_cautions(series: dict[str, Any], conditions: _Conditions) -> list
     adsorbate = conditions.adsorbate
     cautions: list[str] = []
     recorded = adsorbate_for(series["adsorbate"])
-    if recorded.key != adsorbate.key and adsorbate.key != "other":
+    if recorded.key != adsorbate.key:
         cautions.append(
             f"The experiment records {series['adsorbate']}, but the analysis uses "
             f"{adsorbate.name}."
@@ -738,7 +744,7 @@ def _condition_cautions(series: dict[str, Any], conditions: _Conditions) -> list
             f"The cross-sectional area applies at {adsorbate.temperature_k:g} K, but "
             f"the isotherm was measured at {conditions.temperature_k:g} K."
         )
-    if adsorbate.critical_temperature_k is None:
+    if conditions.critical_temperature_k is None:
         cautions.append(
             "The critical temperature of this gas is not known, so check that the "
             "measurement was made below it."
