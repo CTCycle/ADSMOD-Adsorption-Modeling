@@ -86,8 +86,13 @@ How to read the results:
   Redlich-Peterson `a` in units other than Pa; fit the data again to obtain them.
 - "Search range used" is the interval the solver searched for each parameter: the configured limits,
   narrowed around the data of that experiment. A parameter that ends on it is reported in a warning.
+- R², adjusted R² and RMSE are not weighted, also when the fit is. Adjusted R² uses n − k − 1 degrees
+  of freedom, with k the number of fitted parameters.
 - R² and adjusted R² are undefined when the uptake is constant. Uptake that is zero everywhere cannot
   be fitted.
+- All adsorption-branch points are used; outliers are not removed. Freundlich and Temkin cannot be
+  fitted to an experiment with a point at zero pressure. Sips allows an exponent above 1, and the
+  Temkin constant is kept at or above the reciprocal of the lowest pressure.
 - "Did not converge" usually means that the data cannot determine every parameter of that model.
 
 ## Calculate A BET Surface Area

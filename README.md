@@ -26,9 +26,9 @@
   <a href="assets/docs/project_index.md">Documentation</a>
 </p>
 
-<p align="center"><img src="assets/figures/fitting-results.jpg" alt="ADSMOD fitting session on the sample dataset, with results for Langmuir, Sips, and Freundlich on two experiments" width="900"></p>
+<p align="center"><img src="assets/figures/fitting-results.jpg" alt="ADSMOD fitting session on the sample dataset, with the measurements, fitted curves, and residuals of Langmuir, Sips, and Freundlich" width="900"></p>
 
-<p align="center"><em>A fitting session on the included sample dataset, comparing Langmuir, Sips, and Freundlich on both experiments.</em></p>
+<p align="center"><em>A fitting session on the included sample dataset, comparing Langmuir, Sips, and Freundlich with a plot of the fitted curves and residuals.</em></p>
 
 ADSMOD is a local web application for organizing adsorption measurements, fitting isotherm models, and exploring stored results. SQLite is the default database; PostgreSQL is also supported.
 
@@ -39,7 +39,7 @@ ADSMOD is a local web application for organizing adsorption measurements, fittin
 | **Sources** | Fetch adsorption records, chemical data, and crystal structures from NIST, PubChem, and COD. |
 | **Datasets** | Import, validate, and edit CSV, XLS, and XLSX data, including multi-species experiments and desorption branches. |
 | **Dashboards** | Filter, plot, and compare stored isotherms. |
-| **Modeling** | Fit nine built-in isotherm models and, with the optional deep learning install, train neural networks. |
+| **Modeling** | Fit nine built-in isotherm models, calculate BET surface areas, and, with the optional deep learning install, train neural networks. |
 
 ## Start ADSMOD
 
@@ -53,17 +53,17 @@ Set-Location ADSMOD-Adsorption-Modeling
 
 The batch launcher invokes PowerShell 7 in -Launch mode. On first use, it downloads the pinned Python, uv, and Node.js runtimes, installs the selected dependency profile, and builds the web client. This setup can take several minutes. Keep the console open while using ADSMOD; press Ctrl+C there to stop it.
 
-The default lightweight install includes the Sources, Datasets, Dashboards, and fitting workspaces. To enable training and checkpoint workflows, install the optional deep learning packages from Settings > Deep learning; ADSMOD stays open while it installs them (a download of about 2 GB, with a CUDA-enabled PyTorch build). Initial setup and public-provider requests require network access.
+The default lightweight install includes the Sources, Datasets, Dashboards, fitting, and BET workspaces. To enable training and checkpoint workflows, install the optional deep learning packages from Settings > Deep learning; ADSMOD stays open while it installs them (a download of about 2 GB, with a CUDA-enabled PyTorch build). Initial setup and public-provider requests require network access.
 
 ## Workflows
 
 ### Import and inspect a dataset
 
-Add a CSV, XLS, or XLSX file, review the detected structure, map columns and units, then validate the experiment series before saving. Saved datasets retain their source mapping and can be used in fitting and dashboards. Ambiguous numbers such as `0.001` are rejected while the decimal separator is on automatic; set it under **Advanced** in the mapping step (the sample file needs *Decimal point*).
+Add a CSV, XLS, or XLSX file, review the detected structure, map columns and units, then validate the experiment series before saving. Saved datasets retain their source mapping and can be used in fitting and dashboards. The decimal separator is detected from the whole file. If no value settles it (for example, when every number looks like `1,234`), ambiguous numbers are rejected until you set it under **Advanced** in the mapping step.
 
 <p align="center"><img src="assets/figures/dataset-details.jpg" alt="ADSMOD dataset page for the sample dataset, listing its two experiments and the measurements of Experiment A" width="900"></p>
 
-<p align="center"><em>The <a href="app/tests/fixtures/sample_adsorption.csv">sample adsorption file</a> after import: two experiments and 21 measurements. Screenshots show ADSMOD 4.0.1.</em></p>
+<p align="center"><em>The <a href="app/tests/fixtures/sample_adsorption.csv">sample adsorption file</a> after import: two experiments and 21 measurements. Screenshots show ADSMOD 4.1.0 or an identical earlier page.</em></p>
 
 ### Fit isotherm models
 
@@ -74,6 +74,10 @@ A numerical fit describes how a model follows the observations. It does not esta
 ### Calculate BET surface areas
 
 Under **Modeling > BET Surface Area**, choose an experiment, enter the saturation pressure if the data are in absolute pressure, and let ADSMOD select the fitting range or set it yourself. The result shows the surface area, monolayer capacity, and C constant with confidence intervals, four plots, and the checks behind the verdict. When a check fails, no surface area is reported, even if the fit looks linear. Saved analyses export to CSV and Excel. The method, references, and validation results are in [BET surface area](assets/docs/architecture/bet_analysis.md).
+
+<p align="center"><img src="assets/figures/bet-analysis.jpg" alt="ADSMOD BET analysis of a published nitrogen isotherm, with the surface area, checks, and plots" width="900"></p>
+
+<p align="center"><em>BET analysis of a published nitrogen isotherm on HKUST-1 at 77 K, from the BETSI validation set.</em></p>
 
 ### Explore stored measurements
 
@@ -95,9 +99,11 @@ The Sources workspace can acquire adsorption records from NIST, resolve chemical
 
 Installing deep learning adds data processing, training datasets, training jobs, checkpoints, and a training dashboard. Training is not required for dataset import, fitting, or dashboards.
 
-## Upgrading to 4.0.0
+## Upgrading
 
-ADSMOD 4.0.0 cannot open databases from 3.0.0 or earlier. Your old database is left unchanged; [start with a new one](assets/docs/operations/troubleshooting.md#database-startup-failure) and import your data again. Models trained in 3.0.0 should be retrained.
+**From 4.0.x to 4.1.0:** the database is upgraded automatically at the first start and keeps your data and settings. The upgrade is one-way: 4.0.x cannot open the database afterwards, so close ADSMOD and [copy the database](assets/docs/operations/troubleshooting.md#upgrading-the-database) first if you may want to go back.
+
+**From 3.0.0 or earlier:** ADSMOD 4 cannot open these databases. Your old database is left unchanged; [start with a new one](assets/docs/operations/troubleshooting.md#database-startup-failure) and import your data again. Models trained in 3.0.0 should be retrained.
 
 ## Configuration
 

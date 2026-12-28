@@ -1,6 +1,6 @@
 # ADSMOD startup procedures
 
-Last updated: 2026-12-11
+Last updated: 2026-12-28
 
 ## Recommended startup
 
@@ -110,11 +110,12 @@ built bundle from `app/client/dist/browser` when it exists.
 ## Database startup rules
 
 The backend runs the synchronous Alembic coordinator before serving requests.
-A missing or empty SQLite file is initialized by the single current-schema root
-revision. A non-empty unversioned file, an empty version table beside application
-tables, a historical or unknown revision, or a stamped-but-incomplete schema
-fails explicitly without schema inference. Databases with historical revisions
-must be recreated; startup does not drop them. PostgreSQL uses the same baseline and a bounded advisory
+A missing or empty SQLite file is initialized by the whole revision chain, and a
+database at an earlier revision of this chain is upgraded in place, without a
+backup. A non-empty unversioned file, an empty version table beside application
+tables, a retired or unknown revision (including one from a newer version), or a stamped-but-incomplete schema
+fails explicitly without schema inference. Databases with retired revisions
+must be recreated; startup does not drop them. PostgreSQL uses the same chain and a bounded advisory
 lock. The active database contains both operational data and the
 `application_settings` row. The separate `database.json` file contains only
 the selected backend and connection parameters, so it remains readable before

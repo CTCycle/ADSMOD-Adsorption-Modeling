@@ -1,6 +1,6 @@
 # ADSMOD troubleshooting
 
-Last updated: 2026-12-11
+Last updated: 2026-12-28
 
 ## Backend or UI unreachable
 
@@ -94,6 +94,15 @@ are kept); its path is shown in Settings. If the environment is damaged, run
 **Install / update dependencies** in the launcher menu; that restores the core
 packages and keeps deep learning only if Settings last recorded it as installed.
 
+## Upgrading the database
+
+ADSMOD 4.1.0 upgrades a 4.0.x database at its first start and keeps the stored
+data and settings. ADSMOD makes no backup, and 4.0.x refuses the upgraded
+database (it leaves the file unchanged). To be able to go back with SQLite, close
+ADSMOD before updating and copy `data\database.db` in the storage root, together
+with any `database.db-wal` and `database.db-shm` files. For PostgreSQL, take a
+dump with your usual tools.
+
 ## Database startup failure
 
 Inspect the backend logs below the configured storage root. Historical or
@@ -102,6 +111,6 @@ Create a fresh database for the current baseline; startup never drops or
 recreates an existing database. For PostgreSQL, verify connectivity,
 credentials, and the role's database-creation permission.
 
-ADSMOD 4.0.0 cannot open databases from 3.0.0 or earlier. To start fresh with
+ADSMOD 4 cannot open databases from 3.0.0 or earlier. To start fresh with
 SQLite, close ADSMOD, rename `data\database.db` in the storage root (together
 with any `database.db-wal` and `database.db-shm` files) and start ADSMOD again.
