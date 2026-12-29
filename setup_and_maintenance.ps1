@@ -356,8 +356,15 @@ function Invoke-BackendPython([string[]]$Arguments) {
     # A plain `uv run` would sync the environment, development tools included.
     if (Test-BackendDependenciesCurrent) {
         & $VenvPython @Arguments
-    } else {
+        return
+    }
+    # `uv run` changes the environment, and would wait silently for another
+    # operation's uv lock: take the dependency lock, which reports who holds it.
+    $dependencyLock = Enter-DependencyLock
+    try {
         & $UvExe run --locked --no-dev --project $BackendDir --python $PythonExe python @Arguments
+    } finally {
+        Exit-DependencyLock $dependencyLock
     }
 }
 

@@ -13,7 +13,7 @@ function Assert-Equal {
 
 $launcher = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'setup_and_maintenance.ps1'
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($launcher, [ref]$null, [ref]$null)
-$needed = @('Read-StateFile', 'Get-StateValue', 'Write-StateFile', 'Test-BackendPackageInstalled', 'Get-RecordedBackendProfile', 'Sync-BackendEnvironment', 'Assert-LastExitCode', 'Set-RuntimeEnvironment')
+$needed = @('Read-StateFile', 'Get-StateValue', 'Write-StateFile', 'Test-BackendPackageInstalled', 'Get-RecordedBackendProfile', 'Sync-BackendEnvironment', 'Assert-LastExitCode', 'Set-RuntimeEnvironment', 'Invoke-BackendPython')
 foreach ($definition in $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in $needed }, $false)) {
     . ([scriptblock]::Create($definition.Extent.Text))
 }
@@ -71,6 +71,15 @@ try {
     $failed = $false
     try { Sync-BackendEnvironment -InstallationType 'Standard' } catch { $failed = $true }
     Assert-Equal $true $failed 'a failed core sync is an error'
+
+    # A uv run that may change the environment holds the dependency lock.
+    function Test-BackendDependenciesCurrent { return $false }
+    function Enter-DependencyLock { $script:Calls += , 'lock'; return 'held' }
+    function Exit-DependencyLock($Stream) { $script:Calls += , "unlock $Stream" }
+    $script:Calls = @(); $script:UvFails = $false
+    Invoke-BackendPython -Arguments @('-V')
+    Assert-Equal 'lock|unlock held' (($script:Calls[0], $script:Calls[2]) -join '|') 'the lock surrounds uv'
+    Assert-Equal $true $script:Calls[1].StartsWith('run --locked') 'uv runs inside the lock'
 
     # Personal uv settings are dropped; network settings are kept.
     $directories = 'UvCacheDir', 'PipCacheDir', 'NpmCacheDir', 'RuntimeCacheDir', 'PythonCacheDir', 'PytestCacheDir', 'PytestTempDir', 'RuffCacheDir', 'MypyCacheDir', 'CoverageDir', 'PlaywrightCacheDir', 'RuntimeTempDir', 'AppDir', 'NodeDir', 'UvDir'
