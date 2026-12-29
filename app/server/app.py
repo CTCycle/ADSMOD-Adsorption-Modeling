@@ -336,7 +336,10 @@ async def app_lifespan(application: FastAPI) -> AsyncIterator[None]:
             type(exc).__name__,
         )
     if not application.state.stopping:
-        application.state.deep_learning.start()
+        try:
+            application.state.deep_learning.start()
+        except Exception:  # noqa: BLE001 - an optional feature never stops the core
+            logger.warning("Deep learning startup checks failed.", exc_info=True)
         application.state.ready = True
     try:
         yield

@@ -658,3 +658,43 @@ def test_cpu_training_hides_every_gpu_before_torch_loads(
     training_manager.run_training_process(None, device="cpu")
     assert os.environ["CUDA_VISIBLE_DEVICES"] == "-1"
     assert calls[-1]["device"] == "cpu"
+
+
+###############################################################################
+# Isolation of the core from deep learning metadata
+###############################################################################
+def test_unreadable_metadata_never_breaks_startup_or_status(
+    environment: FakeEnvironment, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _install_complete(environment)
+    state_path = environment.manager.state_path
+    for operation in ("junk", {"id": "x"}, {"id": "x", "action": "install"}):
+        state_path.write_text(
+            json.dumps(
+                {"schema_version": 2, "operation": operation, "verification": [1]}
+            ),
+            "utf-8",
+        )
+        manager = DeepLearningManager(environment.manager.config, is_busy=lambda: False)
+        manager.site_packages = environment.site
+        monkeypatch.setattr(manager, "_nvidia", lambda **_: _NvidiaInfo())
+        monkeypatch.setattr(manager, "_maybe_auto_verify", lambda snapshot: False)
+        manager.uv_lock_path = tmp_path / "uv.lock"
+        manager.uv_lock_path.write_text("version = [", "utf-8")
+        manager.start()
+        status = manager.status()
+        assert status.operation is None and status.status == "verifying"
+        assert "unreadable" in (status.actions.repair.reason or "")
+        assert manager.availability()[0] is False
+
+
+###############################################################################
+def test_a_failing_deep_learning_startup_keeps_the_core_running(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_: DeepLearningManager) -> None:
+        raise RuntimeError("broken environment")
+
+    monkeypatch.setattr(DeepLearningManager, "start", broken)
+    with TestClient(create_app(_config(tmp_path))) as client:
+        assert client.get("/health/ready").status_code == 200

@@ -284,6 +284,7 @@ class DeepLearningManager:
         self._task: _Task | None = None
         self._skipped_fingerprint: str | None = None
         self._lock_info: _LockInfo | None = None
+        self._bad_lock: int | None = None
         self._top_levels: tuple[str, dict[str, str]] | None = None
         self._nvidia_cache: tuple[float, _NvidiaInfo] | None = None
 
@@ -294,10 +295,18 @@ class DeepLearningManager:
         state = runner.read_json(self.state_path) or {}
         if state.get("schema_version") != STATE_SCHEMA_VERSION:
             return {"operation": None, "verification": None}
-        return {
-            "operation": state.get("operation"),
-            "verification": state.get("verification"),
-        }
+        operation, verification = state.get("operation"), state.get("verification")
+        try:
+            self._operation_model(operation)
+        except AttributeError, KeyError, TypeError, ValueError:
+            logger.warning("Ignored an unreadable deep learning operation record.")
+            operation = None
+        if not (
+            isinstance(verification, dict)
+            and isinstance(verification.get("devices", []), list)
+        ):
+            verification = None
+        return {"operation": operation or None, "verification": verification}
 
     # -------------------------------------------------------------------------
     def _persist(self) -> None:
@@ -395,10 +404,17 @@ class DeepLearningManager:
         cached = self._lock_info
         if cached is not None and cached.modified == modified:
             return cached
-        packages = runner.load_lock_packages(self.uv_lock_path)
-        info = _LockInfo(
-            modified, packages, frozenset(runner.exclusive_packages(packages))
-        )
+        if self._bad_lock == modified:
+            return None
+        try:
+            packages = runner.load_lock_packages(self.uv_lock_path)
+            exclusive = frozenset(runner.exclusive_packages(packages))
+        except AttributeError, KeyError, OSError, TypeError, ValueError:
+            # Only package changes need the lock file; the core does not.
+            logger.warning("uv.lock could not be read.", exc_info=True)
+            self._bad_lock = modified
+            return None
+        info = _LockInfo(modified, packages, exclusive)
         self._lock_info = info
         return info
 
@@ -638,7 +654,7 @@ class DeepLearningManager:
         if self._uv_executable() is None:
             tooling = "uv was not found; run the launcher setup first."
         elif self.lock_info() is None:
-            tooling = "uv.lock is missing."
+            tooling = "uv.lock is missing or unreadable; run the launcher setup first."
         busy = (
             "Wait for the running dataset build or training to finish."
             if common is None and self.is_busy()
