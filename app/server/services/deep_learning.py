@@ -373,8 +373,12 @@ class DeepLearningManager:
 
     # -------------------------------------------------------------------------
     def _check_stored_result(self) -> None:
-        """Withdraw a stored verification whose package files are now damaged."""
-        self._nvidia()
+        """Recheck a stored verification against package files and the GPU.
+
+        Damaged files withdraw it. A different driver, GPU or GPU visibility
+        only repeats it once, and deep learning stays available meanwhile.
+        """
+        gpu = self._gpu_signature()
         installed = self.scan_installed()
         try:
             damaged = self._damaged_packages(installed)
@@ -395,6 +399,18 @@ class DeepLearningManager:
                     ok=False, error=self._damage_message(damaged)
                 )
                 self._persist()
+            elif self._state["verification"].get("gpu") != gpu and not self.stopping:
+                self._start_task("verification", self._run_verification)
+
+    # -------------------------------------------------------------------------
+    def _gpu_signature(self, *, force: bool = False) -> dict[str, Any]:
+        """What decides whether PyTorch can use a GPU besides the packages."""
+        nvidia = self._nvidia(force=force)
+        return {
+            "names": nvidia.gpu_names,
+            "driver": nvidia.driver_version,
+            "visible": os.environ.get("CUDA_VISIBLE_DEVICES"),
+        }
 
     # -------------------------------------------------------------------------
     def _reconcile_owner(self) -> None:
@@ -1473,7 +1489,7 @@ class DeepLearningManager:
         """CPU verification with every GPU hidden, then CUDA on its own."""
         installed = self.scan_installed()
         fingerprint = self.fingerprint(installed)
-        self._nvidia(force=True)
+        gpu = self._gpu_signature(force=True)
         # An import can succeed with files missing that training needs later.
         damaged = self._damaged_packages(installed)
         cpu = (
@@ -1483,6 +1499,7 @@ class DeepLearningManager:
         )
         record: dict[str, Any] = {
             "fingerprint": fingerprint,
+            "gpu": gpu,
             "completed_at": None,
             "ok": bool(cpu.get("ok")),
             "error": cpu.get("error"),

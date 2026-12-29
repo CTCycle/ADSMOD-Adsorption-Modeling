@@ -131,6 +131,7 @@ class FakeEnvironment:
     def probe(self, task: Any, log: Any = None) -> dict[str, Any]:
         return {
             "fingerprint": self.manager.fingerprint(self.manager.scan_installed()),
+            "gpu": self.manager._gpu_signature(),
             "completed_at": runner.utc_now(),
             "ok": True,
             "error": None,
@@ -963,3 +964,27 @@ def test_uninstall_keeps_shared_packages_only_for_development_tools(
     left = environment.manager.scan_installed().keys()
     assert ({"packaging", "pygments"} <= left) is tools
     assert "numpy" in left and "torch" not in left
+
+
+###############################################################################
+def test_a_gpu_change_repeats_the_verification_once_while_available(
+    environment: FakeEnvironment, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = environment.manager
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    _install_complete(environment)
+    probes: list[bool] = []
+
+    def probe(*_: Any, **__: Any) -> dict[str, Any]:
+        probes.append(manager.availability()[0])
+        return {**environment.probe(None), "cuda_available": False, "devices": []}
+
+    monkeypatch.setattr(manager, "_probe", probe)
+    manager._check_stored_result()
+    assert manager._task is None and probes == []
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
+    for _ in range(2):
+        manager._check_stored_result()
+        _settle(manager)
+    assert probes == [True]
+    assert manager.devices() == (False, ())
