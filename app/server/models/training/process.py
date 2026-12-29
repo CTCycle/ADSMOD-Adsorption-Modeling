@@ -152,12 +152,16 @@ class TrainingProcessRunner:
 
     # -------------------------------------------------------------------------
     def activate_device(self, configuration: dict[str, Any]) -> None:
-        """Apply the device chosen by the API and tell the user what is used."""
+        """Apply the device chosen by the API and tell the user what is used.
+
+        The configuration is left as requested: checkpoints save it, and a CPU
+        fallback must not turn later resumes into CPU runs.
+        """
         use_gpu = self.device != "cpu"
-        configuration["use_device_GPU"] = use_gpu
+        selected = {**configuration, "use_device_GPU": use_gpu}
         if use_gpu:
-            configuration["device_ID"] = int(self.device.partition(":")[2] or 0)
-        active = DeviceConfig(configuration).set_device()
+            selected["device_ID"] = int(self.device.partition(":")[2] or 0)
+        active = DeviceConfig(selected).set_device()
         if use_gpu and active.type == "cpu":
             self.log(
                 f"{self.device} was requested but CUDA is unavailable in the "

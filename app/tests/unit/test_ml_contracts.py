@@ -212,3 +212,13 @@ def test_long_series_are_subsampled_over_full_range_in_lockstep() -> None:
     assert len(kept_pressure) == len(kept_uptake) == 5
     assert kept_pressure[0] == 0.0 and kept_pressure[-1] == 19.0
     assert [p + q for p, q in zip(kept_pressure, kept_uptake)] == [19.0] * 5
+
+
+###############################################################################
+def test_cpu_fallback_keeps_the_requested_device_for_later_resumes() -> None:
+    runner = TrainingProcessRunner.__new__(TrainingProcessRunner)
+    runner.device = "cpu"
+    runner.log = lambda message: None
+    configuration = {"use_device_GPU": True, "device_ID": 0}
+    runner.activate_device(configuration)
+    assert configuration == {"use_device_GPU": True, "device_ID": 0}
