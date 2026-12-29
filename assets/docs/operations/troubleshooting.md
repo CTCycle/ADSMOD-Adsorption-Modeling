@@ -1,6 +1,6 @@
 # ADSMOD troubleshooting
 
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 ## Backend or UI unreachable
 
@@ -49,8 +49,10 @@ Run **Install / update dependencies** in `setup_and_maintenance.ps1`. The instal
 uses the locked backend workspace and `npm ci`, and writes the dependency-state
 manifest only after the installation succeeds. Automatic repair preserves the
 recorded Standard/Development profile and keeps any deep learning packages
-that Settings installed. The launcher does not install them; use
-**Settings > Deep learning**. Resolve filesystem or
+that Settings installed; if the record is missing, the profile is taken from the
+packages that are installed. The launcher does not install deep learning; use
+**Settings > Deep learning**. If its packages cannot be synced, for example
+offline, the launcher warns and starts ADSMOD without them. Resolve filesystem or
 network errors and rerun the action rather than reusing a partial environment.
 
 If a state manifest is missing or stale, the first normal launch may perform
@@ -63,7 +65,8 @@ Open **Settings > Deep learning** (or query `/api/v1/deep-learning/status`).
 `features.machine_learning` in `/api/v1/system/capabilities` is true only when
 the status is `installed`, meaning the packages exist **and** the verification
 probe succeeded. `/training/build-dataset`, `/start` and `/resume` return 503
-otherwise and the UI hides training; status, list and stop stay available.
+otherwise and the UI hides training; status, list and stop stay available. A link
+to a training page opens **Settings > Deep learning** until the check succeeds.
 
 - `not_installed`: lightweight mode; use **Install**.
 - `verifying` / `installing`: wait; progress, phase and the last output line are
@@ -74,12 +77,17 @@ otherwise and the UI hides training; status, list and stop stay available.
   environment), `validation` (verification failed; use **Repair**), and
   `interrupted` (ADSMOD stopped mid-operation; start the action again). A failed
   install or repair rolls back to the previous packages.
+- "Files are missing or damaged": an interrupted operation or another program,
+  such as an antivirus quarantine, removed package files. Use **Repair**, which
+  reinstalls the named packages. The check runs at startup and around each
+  operation, so files deleted while ADSMOD runs are noticed at the next start.
 - `incompatible`: only Windows x64 is supported.
 - A GPU warning means PyTorch cannot use CUDA (the locked build needs a driver
   supporting CUDA 13). The driver CUDA version and the PyTorch CUDA version are
   shown separately. Choosing the CPU always works; choosing the GPU without a
   usable CUDA falls back to the CPU with a notice in the training log. ADSMOD
-  never changes drivers.
+  never changes drivers. After a driver or GPU change the check repeats once at
+  the next start.
 - "Restart ADSMOD first": repair and uninstall are refused after a dataset build
   or training loaded scikit-learn's binary modules into the backend process.
   Stop and start ADSMOD, then retry. "Files in use" means another process

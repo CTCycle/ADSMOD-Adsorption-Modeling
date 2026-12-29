@@ -1,6 +1,6 @@
 # ADSMOD installation profiles
 
-Last updated: 2026-11-10
+Last updated: 2026-12-29
 
 ADSMOD has one runtime architecture and one FastAPI backend process. Optional
 deep learning support is a dependency set managed from Settings, not a separate
@@ -23,8 +23,17 @@ work (`/training/build-dataset`, `/start`, `/resume`) are gated on the verified
 status. The ML stack is imported lazily on the first training call. Operations
 run while ADSMOD stays open; the one case that needs a restart is repairing or
 uninstalling after scikit-learn's binary modules were already loaded by a
-dataset build, which the UI reports before starting. Uninstall removes only packages exclusive to the extra, computed from
-`uv.lock`. Training data is obtained
+dataset build, which the UI reports before starting.
+
+Uninstall removes the packages that only the extra needs, computed from
+`uv.lock`. Packages it shares with the development tools (`packaging`,
+`pygments`) stay when the launcher profile is Development and are removed when it
+is Standard. The core never depends on this state: unreadable metadata, a broken
+lockfile or a failed deep learning sync leaves deep learning unavailable while the
+application starts.
+
+There is one PyTorch build (CUDA 13). It also serves machines without a usable
+GPU, where training runs on the CPU. Training data is obtained
 through the shared in-process contract, while checkpoints and other artifacts
 use the configured storage root.
 

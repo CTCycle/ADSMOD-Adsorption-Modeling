@@ -1,6 +1,6 @@
 # ADSMOD operational commands
 
-Last updated: 2026-12-24
+Last updated: 2026-12-29
 
 ## Launch and maintenance
 
@@ -66,6 +66,14 @@ app\tests\run_tests.bat
 Run the two commands separately. The e2e tests need a running backend, and the
 event loop their browser driver leaves open breaks later `asyncio.run` tests in
 the same process.
+
+The launcher has its own checks, which need no test framework and change only
+temporary folders:
+
+```powershell
+.\app\tests\launcher_cleanup.tests.ps1
+.\app\tests\launcher_dependencies.tests.ps1
+```
 
 The current schema is created on first launch when the selected database is
 empty, and a database at an earlier revision of the current chain is upgraded.
