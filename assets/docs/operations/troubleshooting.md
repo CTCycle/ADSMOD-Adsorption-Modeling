@@ -75,8 +75,9 @@ to a training page opens **Settings > Deep learning** until the check succeeds.
 - `failed`: read the error code and hint. Typical causes are `network` (retry),
   `disk_full` (free about 8 GB), `file_locked` (close programs using the
   environment), `validation` (verification failed; use **Repair**), and
-  `interrupted` (ADSMOD stopped mid-operation; start the action again). A failed
-  install or repair rolls back to the previous packages.
+  `interrupted` (ADSMOD stopped mid-operation; the next start removes package
+  files it left behind, then start the action again). A failed install or repair
+  rolls back to the previous packages.
 - "Files are missing or damaged": an interrupted operation or another program,
   such as an antivirus quarantine, removed package files. Use **Repair**, which
   reinstalls the named packages. The check runs at startup and around each
@@ -85,7 +86,8 @@ to a training page opens **Settings > Deep learning** until the check succeeds.
 - A GPU warning means PyTorch cannot use CUDA (the locked build needs a driver
   supporting CUDA 13). The driver CUDA version and the PyTorch CUDA version are
   shown separately. Choosing the CPU always works; choosing the GPU without a
-  usable CUDA falls back to the CPU with a notice in the training log. ADSMOD
+  usable CUDA falls back to the CPU with a notice in the training log; the
+  checkpoint keeps the GPU choice, so a later resume uses the GPU again. ADSMOD
   never changes drivers. After a driver or GPU change the check repeats once at
   the next start.
 - "Restart ADSMOD first": repair and uninstall are refused after a dataset build
@@ -95,7 +97,8 @@ to a training page opens **Settings > Deep learning** until the check succeeds.
   open; close it and retry.
 - "Wait: ... is changing dependencies": the launcher's dependency sync or another
   instance holds `runtimes/dependencies.lock`. The lock is released when its
-  holder exits, so a stale file never blocks.
+  holder exits, so a stale file never blocks. The launcher waits 15 seconds for
+  it before stopping with the same explanation; run it again afterwards.
 
 Each operation writes a log below `<storage root>\deep_learning\logs` (the last 10
 are kept); its path is shown in Settings. If the environment is damaged, run
