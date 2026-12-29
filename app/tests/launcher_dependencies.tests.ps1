@@ -71,6 +71,8 @@ try {
     $failed = $false
     try { Sync-BackendEnvironment -InstallationType 'Standard' } catch { $failed = $true }
     Assert-Equal $true $failed 'a failed core sync is an error'
+    # GitHub Actions ends the step with this value; the failure above was scripted.
+    $global:LASTEXITCODE = 0
 
     # Personal uv settings are dropped; network settings are kept.
     $directories = 'UvCacheDir', 'PipCacheDir', 'NpmCacheDir', 'RuntimeCacheDir', 'PythonCacheDir', 'PytestCacheDir', 'PytestTempDir', 'RuffCacheDir', 'MypyCacheDir', 'CoverageDir', 'PlaywrightCacheDir', 'RuntimeTempDir', 'AppDir', 'NodeDir', 'UvDir'
