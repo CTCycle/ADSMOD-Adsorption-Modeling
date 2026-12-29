@@ -167,7 +167,7 @@ export class DeepLearningSettingsComponent {
     });
     protected readonly allWarnings = computed(() => {
         const status = this.service.status();
-        return [...(status?.warnings ?? []), ...(status?.operation?.status === 'succeeded' ? status.operation.warnings : [])];
+        return [...(status?.warnings ?? []), ...(status?.operation && status.operation.status !== 'running' ? status.operation.warnings : [])];
     });
 
     constructor() {

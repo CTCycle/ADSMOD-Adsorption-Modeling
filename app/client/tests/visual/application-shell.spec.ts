@@ -181,16 +181,31 @@ test('Jobs popover keeps about ten rows visible and scrolls the rest inside the 
 
 test('training routes remain gated when the optional service is unavailable', async ({ page }) => {
     await installShellApiMocks(page, false);
+    const refused = { allowed: false, reason: 'Not installed.' };
     await page.route('**/api/v1/deep-learning/status', async (route) => {
         await route.fulfill({
             status: 200,
             contentType: 'application/json',
-            body: JSON.stringify({ status: 'not_installed', available: false, reason: 'Not installed.', verification: { running: false } }),
+            body: JSON.stringify({
+                status: 'not_installed',
+                available: false,
+                reason: null,
+                restart_required: false,
+                warnings: [],
+                actions: { install: { allowed: true, reason: null }, repair: refused, uninstall: refused, verify: refused, cancel: refused },
+                operation: null,
+                verification: null,
+                environment: {
+                    python_version: '3.14.7', platform: 'win32/AMD64', torch_version: null, keras_version: null, scikit_learn_version: null,
+                    torch_cuda: null, driver_cuda: null, driver_version: null, cuda_available: null, devices: [], gpu_names: [],
+                },
+            }),
         });
     });
     await page.goto('/modeling/deep-learning/processing');
-    await expect(page).toHaveURL(/\/datasets$/);
-    await expect(page.getByRole('heading', { name: 'Datasets', exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/settings\?section=deep-learning$/);
+    await expect(page.getByTestId('dl-indicator')).toHaveText('Not installed');
+    await expect(page.getByRole('button', { name: 'Install', exact: true })).toBeEnabled();
 });
 
 const experimentRecord = {

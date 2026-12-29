@@ -23,14 +23,17 @@ export async function waitForMachineLearning(service: DeepLearningService, sleep
     return service.status()?.available === true;
 }
 
+/** Settings shows why deep learning is unavailable, live, and how to change that. */
+const unavailable = (router: Router) => router.createUrlTree(['/settings'], { queryParams: { section: 'deep-learning' } });
+
 export const machineLearningGuard: CanActivateFn = async () => {
     const router = inject(Router);
-    return await waitForMachineLearning(inject(DeepLearningService)) ? true : router.createUrlTree(['/datasets']);
+    return await waitForMachineLearning(inject(DeepLearningService)) ? true : unavailable(router);
 };
 
 export const machineLearningEntryGuard: CanActivateFn = async () => {
     const router = inject(Router);
     return await waitForMachineLearning(inject(DeepLearningService))
         ? router.createUrlTree(['/modeling', 'deep-learning', 'processing'])
-        : router.createUrlTree(['/datasets']);
+        : unavailable(router);
 };

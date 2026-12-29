@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router, type ActivatedRouteSnapshot, type RouterStateSnapshot, type UrlTree } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { waitForMachineLearning } from '../core/guards/machine-learning.guard';
+import { machineLearningEntryGuard, machineLearningGuard, waitForMachineLearning } from '../core/guards/machine-learning.guard';
 import { ModelingPageComponent } from '../features/modeling/modeling-page.component';
 import type { DeepLearningStatus } from '../models/deep-learning.model';
 import { DeepLearningService } from './deep-learning.service';
@@ -135,5 +135,14 @@ describe('DeepLearningService', () => {
         statuses = [deepLearningStatus({ status: 'not_installed', available: false })];
         await expect(waitForMachineLearning(service, sleep)).resolves.toBe(false);
         expect(sleep).toHaveBeenCalledTimes(2);
+    });
+
+    it('sends deep learning routes to the settings that explain why they are unavailable', async () => {
+        statuses = [deepLearningStatus({ status: 'not_installed', available: false })];
+        await fetchApplicationCapabilities(true);
+        for (const guard of [machineLearningGuard, machineLearningEntryGuard]) {
+            const target = await TestBed.runInInjectionContext(() => guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot));
+            expect(TestBed.inject(Router).serializeUrl(target as UrlTree)).toBe('/settings?section=deep-learning');
+        }
     });
 });
