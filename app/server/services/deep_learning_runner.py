@@ -13,6 +13,7 @@ and uv-output helpers from here.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import re
@@ -117,6 +118,61 @@ def read_json(path: Path) -> dict[str, Any] | None:
 
 
 ###############################################################################
+# Installed files
+###############################################################################
+def read_record(directory: Path) -> list[tuple[str, int | None]] | None:
+    """Files and sizes a distribution lists; ``None`` without a usable RECORD.
+
+    uv writes and deletes packages file by file, so one that was stopped midway
+    can leave a ``*.dist-info`` directory that has no RECORD.
+    """
+    try:
+        text = (directory / "RECORD").read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return None
+    rows = [row for row in csv.reader(text.splitlines()) if row]
+    return [
+        (row[0], int(row[2]) if len(row) > 2 and row[2].isdigit() else None)
+        for row in rows
+    ] or None
+
+
+# -----------------------------------------------------------------------------
+def is_damaged(directory: Path) -> bool:
+    """Whether a distribution lost its RECORD or any file listed in it."""
+    record = read_record(directory)
+    if record is None:
+        return True
+    for name, size in record:
+        if name.endswith(".pyc"):
+            continue
+        try:
+            actual = os.stat(directory.parent / name).st_size
+        except FileNotFoundError:
+            return True
+        if size is not None and size != actual:
+            return True
+    return False
+
+
+# -----------------------------------------------------------------------------
+def unowned_entries(site_packages: Path) -> set[str]:
+    """Top-level names that no installed distribution lists as its own."""
+    names = set(os.listdir(site_packages)) - {"__pycache__"}
+    owned: set[str] = set()
+    for name in names:
+        if name.endswith(".dist-info"):
+            record = read_record(site_packages / name)
+            if record is not None:
+                owned.add(os.path.normcase(name))
+                owned.update(
+                    os.path.normcase(re.split(r"[\\/]", file, maxsplit=1)[0])
+                    for file, _ in record
+                )
+    return {name for name in names if os.path.normcase(name) not in owned}
+
+
+###############################################################################
 # uv output
 ###############################################################################
 def classify(output: str) -> str:
@@ -201,18 +257,20 @@ def core_packages(
 
 
 # -----------------------------------------------------------------------------
+def optional_packages(packages: dict[str, dict[str, Any]]) -> set[str]:
+    """Everything the ``ml`` extra of the project needs."""
+    extras = packages[ROOT_PACKAGE].get("optional-dependencies", {})
+    return _closure(packages, list(extras.get(EXTRA_NAME, [])))
+
+
+# -----------------------------------------------------------------------------
 def exclusive_packages(packages: dict[str, dict[str, Any]]) -> set[str]:
     """Packages reachable only through the ``ml`` extra of the project.
 
-    The dev group always counts as core, so removing the extra never touches
-    development tooling, whatever the installation type.
+    The dev group counts as core here, so these packages can be removed
+    whatever the installation type.
     """
-    root = packages[ROOT_PACKAGE]
-    core = core_packages(packages, development=True)
-    optional = _closure(
-        packages, list(root.get("optional-dependencies", {}).get(EXTRA_NAME, []))
-    )
-    return optional - core
+    return optional_packages(packages) - core_packages(packages, development=True)
 
 
 # -----------------------------------------------------------------------------

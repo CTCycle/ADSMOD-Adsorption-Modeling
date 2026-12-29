@@ -85,6 +85,7 @@ UV_KEPT_VARIABLES = (
     "UV_CACHE_DIR",
     "UV_CONCURRENT_",
     "UV_HTTP_",
+    "UV_INSECURE_HOST",
     "UV_LINK_MODE",
     "UV_NATIVE_TLS",
     "UV_OFFLINE",
@@ -127,6 +128,19 @@ class _LockInfo:
     modified: int
     packages: dict[str, dict[str, Any]]
     exclusive: frozenset[str]
+    shared: frozenset[str]  # used by deep learning and the development tools
+    development: frozenset[str]  # used only by the development tools
+
+
+###############################################################################
+@dataclass(frozen=True)
+class _Before:
+    """The environment an operation started from, for its rollback."""
+
+    installed: frozenset[str]
+    damaged: frozenset[str]
+    complete: bool
+    feature_set: str
 
 
 ###############################################################################
@@ -353,9 +367,34 @@ class DeepLearningManager:
     def start(self) -> None:
         """Reconcile an operation a previous process left running, then verify."""
         threading.Thread(
-            target=self._nvidia, name="adsmod-dl-nvidia", daemon=True
+            target=self._check_stored_result, name="adsmod-dl-startup", daemon=True
         ).start()
         self._maybe_auto_verify(self._snapshot())
+
+    # -------------------------------------------------------------------------
+    def _check_stored_result(self) -> None:
+        """Withdraw a stored verification whose package files are now damaged."""
+        self._nvidia()
+        installed = self.scan_installed()
+        try:
+            damaged = self._damaged_packages(installed)
+        except OSError:
+            logger.warning("Deep learning files could not be checked.", exc_info=True)
+            return
+        with self._guard:
+            snapshot = self._snapshot()
+            if (
+                snapshot.task is not None
+                or not snapshot.current
+                or not (snapshot.verification or {}).get("ok")
+                or snapshot.fingerprint != self.fingerprint(installed)
+            ):
+                return
+            if damaged:
+                self._state["verification"].update(
+                    ok=False, error=self._damage_message(damaged)
+                )
+                self._persist()
 
     # -------------------------------------------------------------------------
     def _reconcile_owner(self) -> None:
@@ -434,14 +473,101 @@ class DeepLearningManager:
         try:
             packages = runner.load_lock_packages(self.uv_lock_path)
             exclusive = frozenset(runner.exclusive_packages(packages))
+            optional = runner.optional_packages(packages)
+            core = runner.core_packages(packages, development=False)
+            tools = runner.core_packages(packages, development=True) - core
         except AttributeError, KeyError, OSError, TypeError, ValueError:
             # Only package changes need the lock file; the core does not.
             logger.warning("uv.lock could not be read.", exc_info=True)
             self._bad_lock = modified
             return None
-        info = _LockInfo(modified, packages, exclusive)
+        info = _LockInfo(
+            modified,
+            packages,
+            exclusive,
+            shared=frozenset(tools & optional),
+            development=frozenset(tools - optional),
+        )
         self._lock_info = info
         return info
+
+    # -------------------------------------------------------------------------
+    def _damaged_packages(self, installed: dict[str, Installed]) -> list[str]:
+        """Deep learning packages an interrupted change left half written."""
+        lock = self.lock_info()
+        return sorted(
+            name
+            for name in (lock.exclusive if lock else frozenset()) & installed.keys()
+            if runner.is_damaged(self.site_packages / installed[name].directory)
+        )
+
+    # -------------------------------------------------------------------------
+    @staticmethod
+    def _damage_message(damaged: list[str]) -> str:
+        return f"Files are missing or damaged: {', '.join(damaged)}. Use Repair."
+
+    # -------------------------------------------------------------------------
+    def _removable(self, installed: dict[str, Installed]) -> list[str]:
+        """Packages an uninstall removes.
+
+        Those shared with the development tools go too, unless any of those
+        tools is installed.
+        """
+        lock = self.lock_info()
+        if lock is None:
+            return []
+        names = lock.exclusive
+        if not lock.development & installed.keys():
+            names = names | lock.shared
+        return sorted(names & installed.keys())
+
+    # -------------------------------------------------------------------------
+    def _foreign_entries(self, previous: dict[str, Any] | None) -> list[str]:
+        """Unowned site-packages entries that no deep learning change created.
+
+        An operation removes any other unowned entry it leaves behind, such as
+        the multi-gigabyte directory of a half-written package. An interrupted
+        operation had no chance to do that, so its successor uses its list.
+        """
+        if previous and previous.get("status") == "interrupted":
+            known = previous.get("foreign_entries")
+            if isinstance(known, list):
+                return known
+        lock = self.lock_info()
+        packages = lock.exclusive | lock.shared if lock else frozenset()
+        return sorted(
+            name
+            for name in runner.unowned_entries(self.site_packages)
+            if runner.normalize(name.partition("-")[0]) not in packages
+        )
+
+    # -------------------------------------------------------------------------
+    def _remove_leftovers(self, log: _OperationLog) -> None:
+        """Delete what the running operation left without an owning package."""
+        with self._guard:
+            known = self._state["operation"]["foreign_entries"]
+        for name in sorted(runner.unowned_entries(self.site_packages) - set(known)):
+            path = self.site_packages / name
+            log.note(f"Removing the leftover {name}.")
+            for attempt in range(runner.FILE_RETRIES):
+                try:
+                    if path.is_dir() and not path.is_symlink():
+                        shutil.rmtree(path)
+                    else:
+                        path.unlink()
+                    break
+                except FileNotFoundError:
+                    break
+                except OSError as exc:
+                    # Antivirus and indexing briefly hold files just written.
+                    if attempt == runner.FILE_RETRIES - 1:
+                        log.note(f"Could not remove {name}: {exc}")
+                        with self._guard:
+                            self._state["operation"]["warnings"].append(
+                                f"Could not remove {path}; delete it to free its disk space."
+                            )
+                    else:
+                        time.sleep(0.5)
 
     # -------------------------------------------------------------------------
     def _snapshot(self) -> _Snapshot:
@@ -669,6 +795,10 @@ class DeepLearningManager:
 
         task = snapshot.task
         present = len(snapshot.missing) < len(DEEP_LEARNING_PACKAGES)
+        lock = self.lock_info()
+        removable = lock is not None and bool(
+            lock.exclusive & snapshot.installed.keys()
+        )
         common: str | None = None
         if self.stopping:
             common = "ADSMOD is shutting down."
@@ -679,7 +809,7 @@ class DeepLearningManager:
         tooling: str | None = None
         if self._uv_executable() is None:
             tooling = "uv was not found; run the launcher setup first."
-        elif self.lock_info() is None:
+        elif lock is None:
             tooling = "uv.lock is missing or unreadable; run the launcher setup first."
         busy = (
             "Wait for the running dataset build or training to finish."
@@ -724,7 +854,7 @@ class DeepLearningManager:
                 common
                 or tooling
                 or busy
-                or (None if present else "Nothing to uninstall.")
+                or (None if removable else "Nothing to uninstall.")
                 or restart
             ),
             "verify": state(
@@ -1016,7 +1146,13 @@ class DeepLearningManager:
         installed_exclusive = sorted(
             (lock.exclusive if lock else set()) & snapshot.installed.keys()
         )
-        packages: list[str] = installed_exclusive
+        packages: list[str] = self._removable(snapshot.installed)
+        # A half-written package looks installed to uv, so it must be named.
+        replaced = (
+            installed_exclusive
+            if action == "repair"
+            else self._damaged_packages(snapshot.installed)
+        )
         downloads = 0
         if action != "uninstall" and uv and lock:
             free = shutil.disk_usage(self.venv_dir).free
@@ -1026,9 +1162,7 @@ class DeepLearningManager:
                 f"{free / 1024**3:.1f} GB free; about {MIN_FREE_BYTES // 1024**3} GB required.",
             )
             try:
-                added, removed, downloads = self._dry_run(
-                    uv, installed_exclusive if action == "repair" else []
-                )
+                added, removed, downloads = self._dry_run(uv, replaced)
             except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
                 add(
                     "Dependency plan",
@@ -1091,8 +1225,9 @@ class DeepLearningManager:
                     f"{nvidia.gpu_names[0]}, driver {nvidia.driver_version} (CUDA {nvidia.cuda_level}). "
                     "PyTorch confirms GPU use after installation.",
                 )
-        if action in {"repair", "uninstall"} and installed_exclusive and state.allowed:
-            busy = self._files_in_use(set(installed_exclusive))
+        changing = replaced if action == "install" else installed_exclusive
+        if changing and state.allowed:
+            busy = self._files_in_use(set(changing))
             add(
                 "Files in use",
                 "blocked" if busy else "ok",
@@ -1182,6 +1317,7 @@ class DeepLearningManager:
                     "log_path": str(log_path),
                     "owner_pid": me.pid,
                     "owner_created": me.create_time(),
+                    "foreign_entries": self._foreign_entries(previous),
                 }
                 self._state["operation"] = operation
                 self._persist()
@@ -1335,9 +1471,16 @@ class DeepLearningManager:
     # -------------------------------------------------------------------------
     def _probe(self, task: _Task, log: _OperationLog | None = None) -> dict[str, Any]:
         """CPU verification with every GPU hidden, then CUDA on its own."""
-        fingerprint = self.fingerprint(self.scan_installed())
+        installed = self.scan_installed()
+        fingerprint = self.fingerprint(installed)
         self._nvidia(force=True)
-        cpu = self._run_probe(task, [], hide_gpu=True, log=log)
+        # An import can succeed with files missing that training needs later.
+        damaged = self._damaged_packages(installed)
+        cpu = (
+            {"ok": False, "error": self._damage_message(damaged)}
+            if damaged
+            else self._run_probe(task, [], hide_gpu=True, log=log)
+        )
         record: dict[str, Any] = {
             "fingerprint": fingerprint,
             "completed_at": None,
@@ -1471,7 +1614,9 @@ class DeepLearningManager:
     ) -> None:
         uv = self._uv_executable()
         assert uv is not None
-        reinstall = packages if repair else []
+        reinstall = (
+            packages if repair else self._damaged_packages(self.scan_installed())
+        )
         # uv reports no byte counts here, and a package count would stall while
         # PyTorch (about 95% of the bytes) downloads, so name what is pending.
         self._set_phase("downloading", log=log)
@@ -1513,21 +1658,23 @@ class DeepLearningManager:
     # -------------------------------------------------------------------------
     def _uninstall(self, task: _Task, log: _OperationLog) -> None:
         uv = self._uv_executable()
-        lock = self.lock_info()
-        assert uv is not None and lock is not None
-        targets = sorted(lock.exclusive & self.scan_installed().keys())
+        assert uv is not None
+        installed = self.scan_installed()
+        packages = self._removable(installed)
         # Recorded first: if ADSMOD stops halfway, the launcher must not
         # reinstall what the user asked to remove.
         self._write_profile(runner.PROFILE_BASE, log)
         self._set_phase("removing", log=log)
+        log.note(f"Removing {len(packages)} deep learning packages.")
+        targets = self._with_record(packages, installed)
         if targets:
-            log.note(f"Removing {len(targets)} packages used only by deep learning.")
             self._command(
                 task,
                 log,
                 [uv, "pip", "uninstall", "--python", str(self.venv_python), *targets],
                 timeout=UNINSTALL_TIMEOUT_SECONDS,
             )
+        self._remove_leftovers(log)
         self._set_phase("validating", log=log)
         self._command(
             task,
@@ -1538,8 +1685,20 @@ class DeepLearningManager:
         )
 
     # -------------------------------------------------------------------------
+    def _with_record(
+        self, names: list[str], installed: dict[str, Installed]
+    ) -> list[str]:
+        """Packages uv can uninstall; it refuses those without a RECORD."""
+        return [
+            name
+            for name in names
+            if runner.read_record(self.site_packages / installed[name].directory)
+            is not None
+        ]
+
+    # -------------------------------------------------------------------------
     def _rollback(
-        self, task: _Task, log: _OperationLog, action: str, before: set[str]
+        self, task: _Task, log: _OperationLog, action: str, before: _Before
     ) -> bool:
         """Undo what the operation changed; never touches packages it did not."""
         task.cancellable = False
@@ -1548,9 +1707,9 @@ class DeepLearningManager:
         uv = self._uv_executable()
         assert uv is not None
         try:
-            now = set(self.scan_installed())
+            now = self.scan_installed()
             if action == "install":
-                added = sorted(now - before)
+                added = self._with_record(sorted(now.keys() - before.installed), now)
                 if added:
                     log.note(
                         f"Removing packages this install added: {', '.join(added)}"
@@ -1569,17 +1728,27 @@ class DeepLearningManager:
                         timeout=UNINSTALL_TIMEOUT_SECONDS,
                         stoppable=only_shutdown,
                     )
-            elif before - now or action == "repair":
+                self._remove_leftovers(log)
+                return True
+            damaged = self._damaged_packages(now)
+            if before.installed - now.keys() or set(damaged) - before.damaged:
+                if not before.complete:
+                    log.note("The installation was incomplete before; not restored.")
+                    return False
                 log.note("Restoring the deep learning packages from the uv cache.")
                 self._command(
                     task,
                     log,
-                    self._sync_command(uv),
+                    self._sync_command(uv, reinstall=damaged),
                     timeout=SYNC_TIMEOUT_SECONDS,
                     stoppable=only_shutdown,
                 )
+                damaged = self._damaged_packages(self.scan_installed())
+                if damaged:
+                    log.note(self._damage_message(damaged))
+                    return False
             if action == "uninstall":
-                self._write_profile(runner.PROFILE_ML, log)
+                self._write_profile(before.feature_set, log)
             return True
         except _Stopped:
             raise
@@ -1626,7 +1795,15 @@ class DeepLearningManager:
         action = operation["action"]
         log = _OperationLog(Path(operation["log_path"]))
         log.note(f"{ACTION_LABELS[action]} started (operation {operation['id']}).")
-        before = set(self.scan_installed())
+        installed = self.scan_installed()
+        complete = all(name in installed for name in DEEP_LEARNING_PACKAGES)
+        before = _Before(
+            installed=frozenset(installed),
+            damaged=frozenset(self._damaged_packages(installed)),
+            complete=complete,
+            feature_set=(runner.read_json(self.profile_path) or {}).get("featureSet")
+            or (runner.PROFILE_ML if complete else runner.PROFILE_BASE),
+        )
         status, error = "succeeded", None
         try:
             try:

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -55,8 +56,10 @@ def _add_package(site: Path, name: str, version: str | None = None) -> None:
     info.mkdir(parents=True, exist_ok=True)
     top = "sklearn" if name == "scikit-learn" else module
     (site / top).mkdir(exist_ok=True)
+    (site / top / "__init__.py").write_text("", encoding="utf-8")
+    (site / top / "_core.cp314-win_amd64.pyd").write_bytes(b"binary")
     (info / "RECORD").write_text(
-        f"{top}/__init__.py,,\n{top}/_core.cp314-win_amd64.pyd,,\n{info.name}/RECORD,,\n",
+        f"{top}/__init__.py,,\n{top}/_core.cp314-win_amd64.pyd,,6\n{info.name}/RECORD,,\n",
         encoding="utf-8",
     )
 
@@ -64,9 +67,17 @@ def _add_package(site: Path, name: str, version: str | None = None) -> None:
 # -----------------------------------------------------------------------------
 def _remove_package(site: Path, name: str) -> None:
     for info in site.glob(f"{name.replace('-', '_')}-*.dist-info"):
-        for file in info.iterdir():
-            file.unlink()
-        info.rmdir()
+        if not (info / "RECORD").exists():
+            raise _Failure("uv_failed", f"Cannot uninstall {name}; RECORD not found")
+        shutil.rmtree(info)
+        shutil.rmtree(site / ("sklearn" if name == "scikit-learn" else name))
+
+
+# -----------------------------------------------------------------------------
+def _half_write(site: Path, name: str) -> None:
+    """What stopping uv midway leaves: files, and a dist-info without RECORD."""
+    _add_package(site, name)
+    next(site.glob(f"{name.replace('-', '_')}-*.dist-info/RECORD")).unlink()
 
 
 ###############################################################################
@@ -797,3 +808,158 @@ def test_user_uv_settings_cannot_change_a_locked_sync(
     assert not set(dropped) & child.keys()
     assert all(child[name] == "value" for name in kept)
     assert child["UV_PROJECT_ENVIRONMENT"] == str(environment.manager.venv_dir)
+
+
+###############################################################################
+# Half-written packages
+###############################################################################
+def test_a_stored_verification_is_withdrawn_when_package_files_are_gone(
+    environment: FakeEnvironment,
+) -> None:
+    _install_complete(environment)
+    (environment.site / "torch" / "_core.cp314-win_amd64.pyd").unlink()
+    environment.manager._check_stored_result()
+    status = environment.manager.status()
+    assert status.status == "failed" and not status.available
+    assert "torch" in (status.reason or "") and "Repair" in (status.reason or "")
+    assert status.actions.repair.allowed
+
+
+###############################################################################
+def test_verification_rejects_damaged_files_before_importing_them(
+    environment: FakeEnvironment, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = environment.manager
+    _install_complete(environment)
+    (environment.site / "sympy" / "__init__.py").unlink()
+    monkeypatch.setattr(manager, "_run_probe", lambda *a, **k: {"ok": True})
+    record = DeepLearningManager._probe(manager, types.SimpleNamespace())  # type: ignore[arg-type]
+    assert record["ok"] is False and "sympy" in record["error"]
+
+
+###############################################################################
+def test_a_cancelled_install_leaves_nothing_behind(
+    environment: FakeEnvironment, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = environment.manager
+    (environment.site / "user_module").mkdir()  # there before: never touched
+    original = environment.command
+
+    def stopped(task: Any, log: Any, command: list[str], **kwargs: Any) -> list[str]:
+        if "sync" in command:
+            _add_package(environment.site, "sympy")
+            _half_write(environment.site, "keras")
+            (environment.site / "torch").mkdir()  # no dist-info written yet
+            raise _Stopped
+        return original(task, log, command, **kwargs)
+
+    monkeypatch.setattr(manager, "_command", stopped)
+    manager.begin("install")
+    _settle(manager)
+    assert manager.status().operation.status == "cancelled"
+    assert {path.name.partition("-")[0] for path in environment.site.iterdir()} == {
+        "numpy",
+        "user_module",
+    }
+
+
+###############################################################################
+@pytest.mark.parametrize("action", ["repair", "uninstall"])
+def test_cancelling_midway_reinstalls_the_half_written_package(
+    environment: FakeEnvironment, monkeypatch: pytest.MonkeyPatch, action: str
+) -> None:
+    manager = environment.manager
+    _install_complete(environment)
+    original = environment.command
+
+    def stopped(task: Any, log: Any, command: list[str], **kwargs: Any) -> list[str]:
+        if kwargs.get("stoppable") is None:
+            _half_write(environment.site, "torch")
+            raise _Stopped
+        return original(task, log, command, **kwargs)
+
+    monkeypatch.setattr(manager, "_command", stopped)
+    manager.begin(action)  # type: ignore[arg-type]
+    _settle(manager)
+    rollback = environment.commands[-1]
+    assert rollback[rollback.index("--reinstall-package") + 1] == "torch"
+    assert manager._damaged_packages(manager.scan_installed()) == []
+    assert "restored" in manager.status().operation.error.hint
+    profile = json.loads(manager.profile_path.read_text("utf-8"))
+    assert profile["featureSet"] == runner.PROFILE_ML
+
+
+###############################################################################
+def test_a_rollback_that_leaves_damage_is_not_reported_as_restored(
+    environment: FakeEnvironment, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = environment.manager
+    _install_complete(environment)
+
+    def stopped(task: Any, log: Any, command: list[str], **kwargs: Any) -> list[str]:
+        _half_write(environment.site, "torch")
+        if kwargs.get("stoppable") is None:
+            raise _Stopped
+        return []
+
+    monkeypatch.setattr(manager, "_command", stopped)
+    manager.begin("repair")
+    _settle(manager)
+    error = manager.status().operation.error
+    assert error.hint == runner.HINTS["rollback_failed"]
+
+
+###############################################################################
+def test_install_replaces_what_an_interrupted_operation_half_wrote(
+    environment: FakeEnvironment,
+) -> None:
+    _half_write(environment.site, "torch")
+    manager = environment.manager
+    assert manager.status().actions.install.allowed
+    manager.begin("install")
+    _settle(manager)
+    sync = environment.commands[0]
+    assert sync[sync.index("--reinstall-package") + 1] == "torch"
+    assert manager.status().status == "installed"
+
+
+###############################################################################
+def test_uninstall_removes_half_written_and_transitive_packages(
+    environment: FakeEnvironment,
+) -> None:
+    manager = environment.manager
+    (environment.site / "user_module").mkdir()
+    _add_package(environment.site, "sympy")
+    _half_write(environment.site, "torch")
+    (environment.site / "functorch").mkdir()
+    # The interrupted operation knew that `functorch` was not there before.
+    manager._state["operation"] = {
+        "id": "old",
+        "action": "install",
+        "status": "interrupted",
+        "started_at": runner.utc_now(),
+        "foreign_entries": ["user_module"],
+    }
+    manager.begin("uninstall")
+    _settle(manager)
+    assert manager.status().operation.status == "succeeded"
+    assert {path.name.partition("-")[0] for path in environment.site.iterdir()} == {
+        "numpy",
+        "user_module",
+    }
+    assert not manager.status().actions.uninstall.allowed
+
+
+###############################################################################
+@pytest.mark.parametrize("tools", [False, True])
+def test_uninstall_keeps_shared_packages_only_for_development_tools(
+    environment: FakeEnvironment, tools: bool
+) -> None:
+    for name in ("packaging", "pygments", *(["pytest"] if tools else [])):
+        _add_package(environment.site, name)
+    _install_complete(environment)
+    environment.manager.begin("uninstall")
+    _settle(environment.manager)
+    left = environment.manager.scan_installed().keys()
+    assert ({"packaging", "pygments"} <= left) is tools
+    assert "numpy" in left and "torch" not in left
