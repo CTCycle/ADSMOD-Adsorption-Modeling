@@ -374,6 +374,8 @@ function Import-Settings {
     Push-Location $RepoRoot
     try {
         $runtimeOutput = @(Invoke-BackendPython -Arguments @('-m', 'server.runtime_config', '--json') 2>&1)
+        # Captured to be parsed, so a failure would otherwise hide its cause.
+        if ($LASTEXITCODE -ne 0) { $runtimeOutput | ForEach-Object { Write-Host ([string]$_) } }
         Assert-LastExitCode "loading environment runtime settings"
     } finally {
         Pop-Location
