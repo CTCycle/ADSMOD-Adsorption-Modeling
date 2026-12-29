@@ -79,6 +79,17 @@ RUNNER_PATH = Path(runner.__file__).resolve()
 DEPENDENCY_LOCK_PATH = REPOSITORY_ROOT / "runtimes" / "dependencies.lock"
 LOCK_BYTE_OFFSET = 1 << 20
 BINARY_SUFFIXES = (".pyd", ".dll", ".so")
+# uv settings that describe this machine (cache, network, certificates). Every
+# other UV_* variable can redirect or invalidate a sync that uv.lock defines.
+UV_KEPT_VARIABLES = (
+    "UV_CACHE_DIR",
+    "UV_CONCURRENT_",
+    "UV_HTTP_",
+    "UV_LINK_MODE",
+    "UV_NATIVE_TLS",
+    "UV_OFFLINE",
+    "UV_SYSTEM_CERTS",
+)
 ACTION_LABELS = {"install": "Install", "repair": "Repair", "uninstall": "Uninstall"}
 
 
@@ -856,6 +867,7 @@ class DeepLearningManager:
             key: value
             for key, value in os.environ.items()
             if key not in {"PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV"}
+            and (not key.startswith("UV_") or key.startswith(UV_KEPT_VARIABLES))
         }
         environment["UV_PROJECT_ENVIRONMENT"] = str(self.venv_dir)
         environment.setdefault(

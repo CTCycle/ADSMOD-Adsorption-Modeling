@@ -783,3 +783,17 @@ def test_concurrent_plans_do_not_refuse_each_other(
     with ThreadPoolExecutor(8) as pool:
         plans = list(pool.map(environment.manager.plan, ["install"] * 64))
     assert all(plan.allowed for plan in plans)
+
+
+###############################################################################
+def test_user_uv_settings_cannot_change_a_locked_sync(
+    environment: FakeEnvironment, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped = ("UV_FROZEN", "UV_INDEX_URL", "UV_EXCLUDE_NEWER", "UV_PYTHON")
+    kept = ("UV_CACHE_DIR", "UV_HTTP_TIMEOUT", "UV_NATIVE_TLS", "HTTPS_PROXY")
+    for name in (*dropped, *kept, "UV_PROJECT_ENVIRONMENT"):
+        monkeypatch.setenv(name, "value")
+    child = environment.manager._child_env()
+    assert not set(dropped) & child.keys()
+    assert all(child[name] == "value" for name in kept)
+    assert child["UV_PROJECT_ENVIRONMENT"] == str(environment.manager.venv_dir)
