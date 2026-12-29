@@ -394,8 +394,12 @@ function Import-Settings {
 
 function Set-RuntimeEnvironment {
     Ensure-CacheLayout
+    # Personal uv settings can redirect or invalidate a sync that uv.lock defines;
+    # only those describing this machine's network and disk are kept.
+    Get-ChildItem Env:UV_* |
+        Where-Object { $_.Name -notmatch '^UV_(CONCURRENT_|HTTP_|INSECURE_HOST$|LINK_MODE$|NATIVE_TLS$|OFFLINE$|SYSTEM_CERTS$)' } |
+        ForEach-Object { Remove-Item -LiteralPath "Env:$($_.Name)" }
     $env:UV_CACHE_DIR = $UvCacheDir
-    Remove-Item Env:UV_NO_CACHE -ErrorAction SilentlyContinue
     $env:PIP_CACHE_DIR = $PipCacheDir
     $env:NPM_CONFIG_CACHE = $NpmCacheDir
     $env:npm_config_cache = $NpmCacheDir
@@ -672,10 +676,18 @@ function Write-StateFile {
     }
 }
 
+function Test-BackendPackageInstalled([string]$Name) {
+    $sitePackages = Join-Path $VenvDir 'Lib\site-packages'
+    return (Test-Path -LiteralPath $sitePackages -PathType Container) -and
+        @(Get-ChildItem -LiteralPath $sitePackages -Directory -Filter "$Name-*.dist-info").Count -gt 0
+}
+
 function Get-RecordedBackendProfile {
+    # Without a readable record, keep what is installed: the next sync removes
+    # every package outside the profile, including gigabytes of deep learning.
     $state = Read-StateFile -Path $BackendDependencyStateFile
-    $installationType = 'Standard'
-    $featureSet = 'Base'
+    $installationType = if (Test-BackendPackageInstalled 'pytest') { 'Development' } else { 'Standard' }
+    $featureSet = if (Test-BackendPackageInstalled 'torch') { 'ML' } else { 'Base' }
     if ($null -ne $state) {
         $recordedInstallationType = [string](Get-StateValue -State $state -Name 'installationType')
         $recordedFeatureSet = [string](Get-StateValue -State $state -Name 'featureSet')
@@ -827,6 +839,14 @@ function Sync-BackendEnvironment {
         if ($FeatureSet -eq 'ML') { $arguments += '--extra', 'ml' }
         if ($InstallationType -eq 'Development') { $arguments += '--group', 'dev' } else { $arguments += '--no-dev' }
         & $UvExe @arguments
+        if ($LASTEXITCODE -ne 0 -and $FeatureSet -eq 'ML') {
+            # Deep learning is optional: without it the application still starts,
+            # and Settings reports what is missing and offers to install it.
+            Write-Warn "The deep learning packages could not be synced. Continuing without them; use Settings > Deep Learning to install or repair them."
+            $coreArguments = @('sync', '--locked', '--inexact', '--python', $PythonExe)
+            if ($InstallationType -eq 'Development') { $coreArguments += '--group', 'dev' } else { $coreArguments += '--no-dev' }
+            & $UvExe @coreArguments
+        }
         Assert-LastExitCode "uv sync"
     } finally { Pop-Location }
     if (-not (Test-Path -LiteralPath $VenvPython)) { throw "Backend virtual-environment Python was not created at $VenvPython." }

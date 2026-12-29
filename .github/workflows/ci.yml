@@ -29,6 +29,9 @@ jobs:
       - name: Test launcher cleanup
         shell: pwsh
         run: ./app/tests/launcher_cleanup.tests.ps1
+      - name: Test launcher dependency sync
+        shell: pwsh
+        run: ./app/tests/launcher_dependencies.tests.ps1
       - name: Launch from a clean checkout
         shell: pwsh
         run: |
