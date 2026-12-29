@@ -308,6 +308,7 @@ class DeepLearningManager:
         self.dependency_lock = DependencyLock(DEPENDENCY_LOCK_PATH)
         self.stopping = False
         self._guard = threading.RLock()
+        self._preflight = threading.Lock()
         self._state = self._load_state()
         self._task: _Task | None = None
         self._skipped_fingerprint: str | None = None
@@ -1182,12 +1183,19 @@ class DeepLearningManager:
             if lock_free
             else f"Wait: {self.dependency_lock.holder()}.",
         )
+        # A blocked action gets no dry run: during an operation uv waits for
+        # that operation's environment lock until it times out.
+        ready = state.allowed and lock_free
         lock = self.lock_info()
         uv = self._uv_executable()
         installed_exclusive = sorted(
             (lock.exclusive if lock else set()) & snapshot.installed.keys()
         )
-        packages: list[str] = self._removable(snapshot.installed)
+        packages: list[str] = (
+            self._removable(snapshot.installed)
+            if ready or action == "uninstall"
+            else []
+        )
         # A half-written package looks installed to uv, so it must be named.
         replaced = (
             installed_exclusive
@@ -1195,7 +1203,7 @@ class DeepLearningManager:
             else self._damaged_packages(snapshot.installed)
         )
         downloads = 0
-        if action != "uninstall" and uv and lock:
+        if action != "uninstall" and uv and lock and ready:
             free = shutil.disk_usage(self.venv_dir).free
             add(
                 "Disk space",
@@ -1279,7 +1287,7 @@ class DeepLearningManager:
         size, estimated = (None, False)
         if action != "uninstall" and downloads:
             size, estimated = self._download_size(packages)
-        elif action != "uninstall":
+        elif action != "uninstall" and ready:
             size = 0
         return DeepLearningPlanResponse(
             action=action,
@@ -1316,6 +1324,18 @@ class DeepLearningManager:
     # -------------------------------------------------------------------------
     def begin(self, action: DeepLearningAction) -> str:
         """Run the preflight and start the operation on a worker thread."""
+        # One preflight at a time: parallel dry runs would queue behind each other.
+        if not self._preflight.acquire(blocking=False):
+            raise DeepLearningOperationError(
+                409, "Another deep learning operation is starting."
+            )
+        try:
+            return self._begin(action)
+        finally:
+            self._preflight.release()
+
+    # -------------------------------------------------------------------------
+    def _begin(self, action: DeepLearningAction) -> str:
         plan = self.plan(action)
         if not plan.allowed:
             raise DeepLearningOperationError(

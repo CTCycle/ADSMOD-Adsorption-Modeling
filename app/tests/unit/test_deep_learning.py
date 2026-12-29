@@ -583,6 +583,47 @@ def test_an_unexpected_rollback_error_still_ends_the_operation(
 
 
 ###############################################################################
+def test_a_blocked_action_is_refused_without_asking_uv(
+    environment: FakeEnvironment, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = environment.manager
+
+    def unexpected(*_: Any) -> Any:
+        raise AssertionError("uv would wait for the running operation")
+
+    monkeypatch.setattr(manager, "_dry_run", unexpected)
+    launcher = DependencyLock(manager.dependency_lock.path)
+    assert launcher.acquire("ADSMOD launcher")
+    try:
+        plan = manager.plan("install")
+        assert not plan.allowed
+        assert (plan.packages, plan.download_bytes) == ([], None)
+        with pytest.raises(DeepLearningOperationError):
+            manager.begin("install")
+    finally:
+        launcher.release()
+
+
+###############################################################################
+def test_a_request_during_another_preflight_is_refused_at_once(
+    environment: FakeEnvironment, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = environment.manager
+    second: list[str] = []
+
+    def dry_run(*_: Any) -> Any:
+        with pytest.raises(DeepLearningOperationError) as refused:
+            manager.begin("install")
+        second.append(refused.value.detail)
+        return set(), set(), 0
+
+    monkeypatch.setattr(manager, "_dry_run", dry_run)
+    manager.begin("install")
+    _settle(manager)
+    assert second == ["Another deep learning operation is starting."]
+
+
+###############################################################################
 def test_a_held_dependency_lock_refuses_the_operation(
     environment: FakeEnvironment,
 ) -> None:
