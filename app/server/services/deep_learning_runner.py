@@ -70,6 +70,7 @@ ERROR_PATTERNS = (
     ),
 )
 UV_PLAN_LINE = re.compile(r"^\s*([+-])\s+([A-Za-z0-9_.\-]+)==(\S+)", re.M)
+UV_SIZE = re.compile(r"\((\d+(?:\.\d+)?)([KMG]?)i?B\)")
 UV_DOWNLOAD_COUNT = re.compile(r"Would download (\d+) package")
 
 
@@ -207,6 +208,15 @@ def parse_dry_run(output: str) -> tuple[set[str], set[str], int]:
         (added if match.group(1) == "+" else removed).add(normalize(match.group(2)))
     downloads = UV_DOWNLOAD_COUNT.search(output)
     return added, removed, int(downloads.group(1)) if downloads else 0
+
+
+# -----------------------------------------------------------------------------
+def announced_size(text: str) -> float:
+    """Bytes in a uv download line such as ``torch (1.7GiB)``."""
+    match = UV_SIZE.search(text)
+    if match is None:
+        return 0.0
+    return float(match.group(1)) * 1024 ** " KMG".index(match.group(2) or " ")
 
 
 ###############################################################################

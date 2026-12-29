@@ -988,3 +988,33 @@ def test_a_gpu_change_repeats_the_verification_once_while_available(
         _settle(manager)
     assert probes == [True]
     assert manager.devices() == (False, ())
+
+
+###############################################################################
+def test_download_progress_names_the_largest_pending_package_first(
+    environment: FakeEnvironment, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = environment.manager
+    seen: list[str | None] = []
+    original = environment.command
+
+    def downloading(task: Any, log: Any, command: list[str], **kwargs: Any) -> Any:
+        if "sync" in command:
+            for line in (
+                "Downloading torch (1.7GiB)",
+                "Downloading keras (1.4MiB)",
+                " Downloaded keras",
+            ):
+                manager._set_line(line)
+                kwargs["parse"](line)
+                seen.append(manager.status().operation.last_line)
+        return original(task, log, command, **kwargs)
+
+    monkeypatch.setattr(manager, "_command", downloading)
+    manager.begin("install")
+    _settle(manager)
+    assert seen == [
+        "Downloading torch (1.7GiB)",
+        "Downloading torch (1.7GiB), keras (1.4MiB)",
+        "Downloading torch (1.7GiB)",
+    ]

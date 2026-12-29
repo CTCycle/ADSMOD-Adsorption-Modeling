@@ -1644,10 +1644,12 @@ class DeepLearningManager:
             verb, _, rest = text.partition(" ")
             if verb == "Downloading":
                 pending.append(rest)
+                # Largest first: it is what the user is waiting for.
+                pending.sort(key=runner.announced_size, reverse=True)
             elif verb == "Downloaded":
                 pending[:] = [item for item in pending if item.split(" ")[0] != rest]
-                if pending:
-                    self._set_line(f"Downloading {', '.join(pending)}")
+            if verb in {"Downloading", "Downloaded"} and pending:
+                self._set_line(f"Downloading {', '.join(pending)}")
             elif text.lower().startswith(("prepared ", "uninstalled ", "installed ")):
                 self._set_phase("installing")
 
