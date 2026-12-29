@@ -99,9 +99,17 @@ def run_supervised(
         on_start(process.pid)
 
     def pump() -> None:
+        # Keep draining whatever happens to a line: a full pipe would block the
+        # command until its timeout.
         assert process.stdout is not None
+        reported = False
         for line in process.stdout:
-            on_line(line.rstrip())
+            try:
+                on_line(line.rstrip())
+            except Exception:  # noqa: BLE001
+                if not reported:
+                    logger.warning("Command output was not recorded.", exc_info=True)
+                    reported = True
 
     reader = threading.Thread(target=pump, name="adsmod-process-output", daemon=True)
     reader.start()

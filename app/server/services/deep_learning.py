@@ -17,6 +17,7 @@ and a rollback that only undoes what the failed operation changed.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -250,8 +251,10 @@ class _OperationLog:
     def raw(self, line: str) -> None:
         with self._lock:
             if not self._handle.closed:
-                self._handle.write(line + "\n")
-                self._handle.flush()
+                # The log is a convenience: a full disk must not stop the operation.
+                with contextlib.suppress(OSError):
+                    self._handle.write(line + "\n")
+                    self._handle.flush()
 
     # -------------------------------------------------------------------------
     def note(self, message: str) -> None:
@@ -259,7 +262,7 @@ class _OperationLog:
 
     # -------------------------------------------------------------------------
     def close(self) -> None:
-        with self._lock:
+        with self._lock, contextlib.suppress(OSError):
             self._handle.close()
 
 
@@ -312,7 +315,13 @@ class DeepLearningManager:
     def _persist(self) -> None:
         with self._guard:
             payload = {"schema_version": STATE_SCHEMA_VERSION, **self._state}
-            runner.write_json_atomic(self.state_path, payload)
+            try:
+                runner.write_json_atomic(self.state_path, payload)
+            except OSError:
+                # A full disk must not stop an operation, least of all its rollback.
+                logger.warning(
+                    "The deep learning state could not be saved.", exc_info=True
+                )
 
     # -------------------------------------------------------------------------
     @staticmethod
@@ -332,19 +341,24 @@ class DeepLearningManager:
     # -------------------------------------------------------------------------
     def start(self) -> None:
         """Reconcile an operation a previous process left running, then verify."""
+        threading.Thread(
+            target=self._nvidia, name="adsmod-dl-nvidia", daemon=True
+        ).start()
+        self._maybe_auto_verify(self._snapshot())
+
+    # -------------------------------------------------------------------------
+    def _reconcile_owner(self) -> None:
+        """Close a "running" operation whose process no longer exists."""
         with self._guard:
             operation = self._state.get("operation")
             if (
-                isinstance(operation, dict)
+                self._task is None
+                and operation
                 and operation.get("status") == "running"
                 and not self._owner_alive(operation)
             ):
                 self._finish_interrupted(operation)
                 self._persist()
-        threading.Thread(
-            target=self._nvidia, name="adsmod-dl-nvidia", daemon=True
-        ).start()
-        self._maybe_auto_verify(self._snapshot())
 
     # -------------------------------------------------------------------------
     @staticmethod
@@ -432,6 +446,7 @@ class DeepLearningManager:
                         f"{name} {installed[name].version} (expected {expected})"
                     )
         with self._guard:
+            self._reconcile_owner()
             verification = self._state.get("verification")
             operation = self._state.get("operation")
             return _Snapshot(
@@ -975,7 +990,8 @@ class DeepLearningManager:
             "ok" if state.allowed else "blocked",
             state.reason or f"{ACTION_LABELS[action]} can start.",
         )
-        lock_free = self.dependency_lock.is_free()
+        with self._guard:  # the check takes the lock for a moment
+            lock_free = self.dependency_lock.is_free()
         add(
             "Dependency lock",
             "ok" if lock_free else "blocked",
@@ -1136,8 +1152,9 @@ class DeepLearningManager:
                     409, f"Wait: {self.dependency_lock.holder()}."
                 )
             operation_id = uuid.uuid4().hex[:12]
-            log_path = self._new_log_path(action, operation_id)
+            previous = self._state.get("operation")
             try:
+                log_path = self._new_log_path(action, operation_id)
                 me = psutil.Process()
                 operation = {
                     "id": operation_id,
@@ -1163,6 +1180,8 @@ class DeepLearningManager:
                     list(plan.packages),
                 )
             except BaseException:
+                self._state["operation"] = previous
+                self._persist()
                 self.dependency_lock.release()
                 raise
         return operation_id
@@ -1580,6 +1599,7 @@ class DeepLearningManager:
                     },
                     progress=None,
                 )
+                self._persist()
         finally:
             self.dependency_lock.release()
             self._end_task(task)

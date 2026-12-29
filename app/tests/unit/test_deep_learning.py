@@ -11,6 +11,7 @@ import threading
 import time
 import types
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -698,3 +699,87 @@ def test_a_failing_deep_learning_startup_keeps_the_core_running(
     monkeypatch.setattr(DeepLearningManager, "start", broken)
     with TestClient(create_app(_config(tmp_path))) as client:
         assert client.get("/health/ready").status_code == 200
+
+
+###############################################################################
+# Supervision and state under failure
+###############################################################################
+def test_output_is_drained_when_a_line_cannot_be_recorded(tmp_path: Path) -> None:
+    def broken(_: str) -> None:
+        raise OSError(28, "No space left on device")
+
+    # Far more output than a pipe buffer holds: an undrained pipe would block.
+    result = run_supervised(
+        [sys.executable, "-c", "[print('x' * 1000) for _ in range(2000)]"],
+        cwd=tmp_path,
+        env={**os.environ},
+        timeout=30,
+        should_stop=lambda: False,
+        on_line=broken,
+    )
+    assert result.returncode == 0 and not result.timed_out
+
+
+###############################################################################
+def test_an_unwritable_state_file_does_not_stop_an_operation(
+    environment: FakeEnvironment, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write = runner.write_json_atomic
+
+    def full_disk(path: Path, payload: dict[str, Any]) -> None:
+        if path.name == "state.json":
+            raise OSError(28, "No space left on device")
+        write(path, payload)
+
+    monkeypatch.setattr(runner, "write_json_atomic", full_disk)
+    environment.manager.begin("install")
+    _settle(environment.manager)
+    status = environment.manager.status()
+    assert status.status == "installed" and status.operation.status == "succeeded"
+
+
+###############################################################################
+def test_an_operation_that_cannot_start_leaves_no_running_record(
+    environment: FakeEnvironment, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = environment.manager
+    monkeypatch.setattr(
+        manager, "_start_task", lambda *a: (_ for _ in ()).throw(RuntimeError("thread"))
+    )
+    with pytest.raises(RuntimeError):
+        manager.begin("install")
+    assert manager.status().operation is None
+    assert manager.dependency_lock.is_free()
+
+
+###############################################################################
+def test_an_operation_whose_process_died_is_closed_without_a_restart(
+    environment: FakeEnvironment,
+) -> None:
+    manager = environment.manager
+    owner = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        manager._state["operation"] = {
+            "id": "other",
+            "action": "install",
+            "status": "running",
+            "phase": "installing",
+            "started_at": runner.utc_now(),
+            "owner_pid": owner.pid,
+            "owner_created": psutil.Process(owner.pid).create_time(),
+        }
+        manager.start()
+        assert manager.status().operation.status == "running"
+    finally:
+        owner.kill()
+        owner.wait()
+    assert manager.status().operation.status == "interrupted"
+
+
+###############################################################################
+def test_concurrent_plans_do_not_refuse_each_other(
+    environment: FakeEnvironment,
+) -> None:
+    with ThreadPoolExecutor(8) as pool:
+        plans = list(pool.map(environment.manager.plan, ["install"] * 64))
+    assert all(plan.allowed for plan in plans)
