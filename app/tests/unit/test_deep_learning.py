@@ -1018,3 +1018,21 @@ def test_download_progress_names_the_largest_pending_package_first(
         "Downloading torch (1.7GiB), keras (1.4MiB)",
         "Downloading torch (1.7GiB)",
     ]
+
+
+###############################################################################
+@pytest.mark.parametrize("action", ["repair", "uninstall"])
+def test_a_second_record_of_a_package_does_not_block_operations(
+    environment: FakeEnvironment, action: str
+) -> None:
+    """uv refuses to uninstall a package that has two dist-info directories."""
+    manager = environment.manager
+    _install_complete(environment)
+    (environment.site / "keras-3.0.0.dist-info").mkdir()
+    (environment.site / "numpy-0.1.dist-info").mkdir()  # not a managed package
+    manager.begin(action)  # type: ignore[arg-type]
+    _settle(manager)
+    operation = manager.status().operation
+    assert operation.status == "succeeded", operation.error
+    assert not (environment.site / "keras-3.0.0.dist-info").exists()
+    assert (environment.site / "numpy-0.1.dist-info").exists()

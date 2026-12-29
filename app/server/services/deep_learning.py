@@ -586,6 +586,31 @@ class DeepLearningManager:
                         time.sleep(0.5)
 
     # -------------------------------------------------------------------------
+    def _drop_duplicate_records(self, log: _OperationLog) -> None:
+        """Keep one ``dist-info`` per package; uv cannot uninstall one with two.
+
+        Stopping an update midway can leave the record of the replaced version.
+        """
+        lock = self.lock_info()
+        if lock is None:
+            return
+        found: dict[str, list[str]] = {}
+        for path in sorted(self.site_packages.glob("*-*.dist-info")):
+            name = runner.normalize(path.name.partition("-")[0])
+            if name in lock.exclusive:
+                found.setdefault(name, []).append(path.name)
+        for name, directories in found.items():
+            expected = f"-{lock.packages[name].get('version')}.dist-info"
+            keep = next(
+                (item for item in directories if item.endswith(expected)),
+                directories[-1],
+            )
+            for directory in directories:
+                if directory != keep:
+                    log.note(f"Removing the outdated record {directory}.")
+                    shutil.rmtree(self.site_packages / directory)
+
+    # -------------------------------------------------------------------------
     def _snapshot(self) -> _Snapshot:
         installed = self.scan_installed()
         fingerprint = self.fingerprint(installed)
@@ -1631,6 +1656,7 @@ class DeepLearningManager:
     ) -> None:
         uv = self._uv_executable()
         assert uv is not None
+        self._drop_duplicate_records(log)
         reinstall = (
             packages if repair else self._damaged_packages(self.scan_installed())
         )
@@ -1678,6 +1704,7 @@ class DeepLearningManager:
     def _uninstall(self, task: _Task, log: _OperationLog) -> None:
         uv = self._uv_executable()
         assert uv is not None
+        self._drop_duplicate_records(log)
         installed = self.scan_installed()
         packages = self._removable(installed)
         # Recorded first: if ADSMOD stops halfway, the launcher must not
