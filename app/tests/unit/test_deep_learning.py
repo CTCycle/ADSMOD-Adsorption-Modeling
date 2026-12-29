@@ -624,6 +624,34 @@ def test_a_request_during_another_preflight_is_refused_at_once(
 
 
 ###############################################################################
+def test_leftovers_of_a_killed_uninstall_are_removed_at_the_next_start(
+    environment: FakeEnvironment,
+) -> None:
+    manager, site = environment.manager, environment.site
+    (site / "foreign").mkdir()
+    foreign = manager._foreign_entries(None)
+    (site / "torch").mkdir()  # its record is already gone
+    log_path = manager._new_log_path("uninstall", "killed")
+    manager._state["operation"] = {
+        "id": "killed",
+        "action": "uninstall",
+        "status": "running",
+        "phase": "removing",
+        "owner_pid": None,
+        "log_path": str(log_path),
+        "foreign_entries": foreign,
+        "warnings": [],
+    }
+
+    manager._check_stored_result()
+
+    assert not (site / "torch").exists()
+    assert (site / "foreign").exists()
+    assert manager._state["operation"]["status"] == "interrupted"
+    assert manager.dependency_lock.is_free()
+
+
+###############################################################################
 def test_a_held_dependency_lock_refuses_the_operation(
     environment: FakeEnvironment,
 ) -> None:

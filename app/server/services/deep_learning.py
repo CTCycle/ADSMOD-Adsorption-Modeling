@@ -379,6 +379,7 @@ class DeepLearningManager:
         Damaged files withdraw it. A different driver, GPU or GPU visibility
         only repeats it once, and deep learning stays available meanwhile.
         """
+        self._clear_interrupted_leftovers()
         gpu = self._gpu_signature()
         installed = self.scan_installed()
         try:
@@ -402,6 +403,38 @@ class DeepLearningManager:
                 self._persist()
             elif self._state["verification"].get("gpu") != gpu and not self.stopping:
                 self._start_task("verification", self._run_verification)
+
+    # -------------------------------------------------------------------------
+    def _clear_interrupted_leftovers(self) -> None:
+        """Run the cleanup that a stopped or killed operation could not.
+
+        Waiting for the next operation is not enough: after an uninstall there
+        may be none, and only Install would be offered.
+        """
+        self._reconcile_owner()
+        with self._guard:
+            operation = self._state.get("operation")
+            if (
+                self._task is not None
+                or not operation
+                or operation.get("status") != "interrupted"
+                or not isinstance(operation.get("foreign_entries"), list)
+                or not self.dependency_lock.acquire("ADSMOD cleanup")
+            ):
+                return
+        # The lock keeps a new operation out while large folders are deleted.
+        try:
+            log = _OperationLog(Path(operation["log_path"]))
+            try:
+                self._remove_leftovers(log)
+            finally:
+                log.close()
+            with self._guard:
+                self._persist()
+        except OSError:
+            logger.warning("Deep learning leftovers remain.", exc_info=True)
+        finally:
+            self.dependency_lock.release()
 
     # -------------------------------------------------------------------------
     def _gpu_signature(self, *, force: bool = False) -> dict[str, Any]:
