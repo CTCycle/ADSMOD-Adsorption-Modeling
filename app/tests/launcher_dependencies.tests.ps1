@@ -71,6 +71,8 @@ try {
     $failed = $false
     try { Sync-BackendEnvironment -InstallationType 'Standard' } catch { $failed = $true }
     Assert-Equal $true $failed 'a failed core sync is an error'
+    # GitHub Actions ends the step with this value; the failure above was scripted.
+    $global:LASTEXITCODE = 0
 
     # A uv run that may change the environment holds the dependency lock.
     function Test-BackendDependenciesCurrent { return $false }
