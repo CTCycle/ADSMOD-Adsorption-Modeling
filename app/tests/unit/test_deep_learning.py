@@ -650,6 +650,12 @@ def test_leftovers_of_a_killed_uninstall_are_removed_at_the_next_start(
     assert manager._state["operation"]["status"] == "interrupted"
     assert manager.dependency_lock.is_free()
 
+    # The cleanup happens once: what the user adds later is not a leftover.
+    (site / "added_later").mkdir()
+    manager._check_stored_result()
+    assert (site / "added_later").exists()
+    assert "added_later" in manager._foreign_entries(manager._state["operation"])
+
 
 ###############################################################################
 def test_a_held_dependency_lock_refuses_the_operation(

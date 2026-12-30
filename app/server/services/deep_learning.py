@@ -430,6 +430,8 @@ class DeepLearningManager:
             finally:
                 log.close()
             with self._guard:
+                # Once only: entries added from now on are not leftovers.
+                operation["foreign_entries"] = None
                 self._persist()
         except OSError:
             logger.warning("Deep learning leftovers remain.", exc_info=True)
